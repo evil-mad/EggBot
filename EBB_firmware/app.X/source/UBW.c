@@ -95,8 +95,6 @@
 
 /** D E F I N E S ********************************************************/
 
-#define kUSART_TX_BUF_SIZE    10u               // In bytes
-#define kUSART_RX_BUF_SIZE    10u               // In bytes
 
 #define kISR_FIFO_A_DEPTH     3u
 #define kISR_FIFO_D_DEPTH     3u
@@ -170,19 +168,6 @@ unsigned char g_RX_buf[kRX_BUF_SIZE];
 // These variables are in normal storage space
 #pragma udata
 
-// USART Receiving buffer for data coming from the USART
-unsigned char g_USART_RX_buf[kUSART_RX_BUF_SIZE];
-
-// USART Transmit buffer for data going to the USART
-unsigned char g_USART_TX_buf[kUSART_TX_BUF_SIZE];
-
-// These are used for the Fast Parallel Output routines
-unsigned char g_BO_init;
-unsigned char g_BO_strobe_mask;
-unsigned char g_BO_wait_mask;
-unsigned char g_BO_wait_delay;
-unsigned char g_BO_strobe_delay;
-
 // Pointers to USB transmit (back to PC) buffer
 unsigned char g_TX_buf_in;
 unsigned char g_TX_buf_out;
@@ -190,14 +175,6 @@ unsigned char g_TX_buf_out;
 // Pointers to USB receive (from PC) buffer
 unsigned char g_RX_buf_in;
 unsigned char g_RX_buf_out;
-
-// In and out pointers to our USART input buffer
-unsigned char g_USART_RX_buf_in;
-unsigned char g_USART_RX_buf_out;
-
-// In and out pointers to our USART output buffer
-unsigned char g_USART_TX_buf_in;
-unsigned char g_USART_TX_buf_out;
 
 // Normally set to TRUE. Able to set FALSE to not send "OK" message after packet reception
 BOOL g_ack_enable;
@@ -810,12 +787,6 @@ void UserInit(void)
   {
     g_RX_buf[i] = 0;
   }
-    
-  // And the USART TX and RX buffer management
-  g_USART_RX_buf_in = 0;
-  g_USART_RX_buf_out = 0;
-  g_USART_TX_buf_in = 0;
-  g_USART_TX_buf_out = 0;
 
   // Clear out the RC servo output pointer values
   g_RC_primed_ptr = 0;
@@ -1003,9 +974,6 @@ void CheckForLimitSwitchReplies(void)
 void ProcessIO(void)
 {
   static BOOL in_cr = FALSE;
-  static BYTE last_fifo_size;
-  static unsigned char button_state = 0;
-  static unsigned int button_ctr = 0;
   static BOOL first_byte = TRUE;          // True whenever we are looking for
                                           //   the first byte of the next cmd
   static BYTE binary_bytes_left = 0;      // When not zero, stores the number
@@ -1013,7 +981,6 @@ void ProcessIO(void)
                                           //   this binary command
 
   BYTE i;
-  BOOL done = FALSE;
   unsigned char rx_bytes = 0;
   unsigned char byte_cnt = 0;
   unsigned char tst_char;

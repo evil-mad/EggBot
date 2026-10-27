@@ -397,7 +397,6 @@ MoveCommandType CurrentCommand;
 
 unsigned int DemoModeActive;
 SolenoidStateType SolenoidState;
-static unsigned int SolenoidDelay;
 
 // track the latest state of the pen
 PenStateType PenState;
