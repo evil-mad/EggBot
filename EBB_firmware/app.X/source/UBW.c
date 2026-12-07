@@ -1119,6 +1119,27 @@ void ProcessIO(void)
             check_and_send_TX_data();
           }
         }
+        // A printable character, the most common case, is checked for
+        // first: CR, LF and backspace are all below 32, so one comparison
+        // decides it.
+        else if (tst_char >= 32u)
+        {
+          // A character that would leave no room for the line ending's CR
+          // means the command is longer than 256 bytes: an overrun (#257).
+          // (Set directly, so that no earlier error can mask this state.)
+          if ((kRX_BUF_SIZE - 1u) == g_RX_buf_in)
+          {
+            error_byte = kERROR_RX_BUFFER_OVERRUN;
+          }
+          else
+          {
+            // Only add a byte if it is not a CR or LF
+            g_RX_buf[g_RX_buf_in] = tst_char;
+            in_cr = FALSE;
+            first_byte = FALSE;
+            g_RX_buf_in++;
+          }
+        }
         // Check to see if we are in a CR/LF situation
         else if (
           !in_cr 
@@ -1164,30 +1185,6 @@ void ProcessIO(void)
           g_RX_buf_in--;
           g_RX_buf[g_RX_buf_in] = 0x00;
           ebb_print((far rom char *)" \b");
-        }
-        else if (
-          tst_char != kCR
-          &&
-          tst_char != kLF
-          &&
-          tst_char >= 32u
-        )
-        {
-          // A character that would leave no room for the line ending's CR
-          // means the command is longer than 256 bytes: an overrun (#257).
-          // (Set directly, so that no earlier error can mask this state.)
-          if ((kRX_BUF_SIZE - 1u) == g_RX_buf_in)
-          {
-            error_byte = kERROR_RX_BUFFER_OVERRUN;
-          }
-          else
-          {
-            // Only add a byte if it is not a CR or LF
-            g_RX_buf[g_RX_buf_in] = tst_char;
-            in_cr = FALSE;
-            first_byte = FALSE;
-            g_RX_buf_in++;
-          }
         }
       }
       // (Incremented here at the end, so that the branches above to
