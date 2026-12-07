@@ -231,6 +231,8 @@ typedef struct
 #define SESTATE_NEGATE_ACC2_BIT     0x08
 #define SESTATE_ARBITRARY_ACC1_BIT  0x10
 #define SESTATE_ARBITRARY_ACC2_BIT  0x20
+#define SESTATE_SET_ACC1_BIT        0x40  // T3 accumulator value in DelayCounter
+#define SESTATE_SET_ACC2_BIT        0x80  // T3 accumulator value in Steps[1]
 
 // Reload value for TIMER0
 // We need a 25KHz ISR to fire, so we take Fosc (48Mhz) and divide by 4
