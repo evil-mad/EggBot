@@ -115,7 +115,8 @@ def test_extra_motion(ebb, r):
         dict(cmd="LM,85899346,10,0,0,0,0,0,9", setup=zero, probe=qs),
         dict(cmd="LT,1000,85899346,0,0,0,0,9", setup=zero, probe=qs),
         dict(cmd="L3,85899346,10,0,0,0,0,0,0,0,9", setup=zero, probe=qs),
-        dict(cmd="T3,1000,85899346,0,0,0,0,0,0,9", setup=zero, probe=qs),
+        # After Acc1 and Acc2 (T3's last optional parameters as of 3.1.12, #275)
+        dict(cmd="T3,1000,85899346,0,0,0,0,0,3,1,2,9", setup=zero, probe=qs),
         dict(cmd="TD,1000,85899346,85899346,0,0,0,0,0,0,0,9", setup=zero, probe=qs),
         dict(cmd="TR,1000,10,0,0,9", setup=zero, probe=qs),
         dict(cmd="CS,9", setup=zero + ("SM,100,10",), probe=qs),
