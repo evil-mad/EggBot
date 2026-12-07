@@ -2189,11 +2189,15 @@ void parse_T3_packet(void)
   extract_number(kLONG,  &gAccel2,    kREQUIRED);
   extract_number(kLONG,  &gJerk2,     kREQUIRED);
   ClearRet = extract_number(kULONG, &gClearAccs, kOPTIONAL);
-  // Optional accumulator values (#275), both or neither
-  if (kEXTRACT_OK == extract_number(kULONG, &gT3_Acc1, kOPTIONAL))
+  // Optional accumulator values (#275), both or neither. They can only
+  // follow Clear, so don't look for them without it (saves time).
+  if (kEXTRACT_OK == ClearRet)
   {
-    extract_number(kULONG, &gT3_Acc2, kREQUIRED);
-    gT3_SetAccs = TRUE;
+    if (kEXTRACT_OK == extract_number(kULONG, &gT3_Acc1, kOPTIONAL))
+    {
+      extract_number(kULONG, &gT3_Acc2, kREQUIRED);
+      gT3_SetAccs = TRUE;
+    }
   }
 
   // Bail if we got a conversion error or an extra parameter
