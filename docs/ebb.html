@@ -242,18 +242,34 @@
           <li>Angle brackets (<code>&lt; &gt;</code>) are used to represent individual control characters, such as <code>&lt;CR&gt;</code> for carriage return or <code>&lt;NL&gt;</code> for newline, in command and query format descriptions.</li>
           <li>Individual control characters may also be given by their backslash-escaped representation, as in <code>\r</code> for carriage return or <code>\n</code> for linefeed, in the context of literal command examples.</li>
           <li>All unitalicized text and punctuation within a command description must be used literally.</li>
+          <li>All commands are case insensitive.</li>
+          <li>All commands must have a total length of 256 bytes or fewer, including the terminating <code>&lt;CR&gt;</code> .</li>
         </ul>
 
-        <h4>Additionally, please note that:</h4>
+        <h4>Further conventions for most commands:</h4>
+
+        <p style="margin-bottom: 5px;">
+          These conventions apply to all commands other than <code><a href="#Y">Y</a></code> (that is, to all "ASCII" commands).
+        </p>
 
         <ul>
-          <li>All commands are composed of ASCII characters</li>
-          <li>All commands are case insensitive.</li>
+          <li>Commands are composed of ASCII characters.</li>
           <li>No spaces are allowed within a command.</li>
           <li>A command ends with a <code>&lt;CR&gt;</code> or a <code>&lt;NL&gt;</code>. A <code>&lt;CR&gt;</code> and <code>&lt;NL&gt;</code> together, in either order, or several in a row, end just one command.</li>
           <li>Other control characters, such as tabs, are ignored. A backspace (0x08) deletes the previous character, and the EBB echoes a space and a backspace.</li>
-          <li>All commands must have a total length of 256 bytes or fewer, including the terminating <code>&lt;CR&gt;</code> .</li>
           <li>Numeric parameters may have at most 10 digits.</li>
+        </ul>
+
+        <h4>Binary command conventions:</h4>
+
+        <p style="margin-bottom: 5px;">
+          These conventions apply only to the <code><a href="#Y">Y</a></code> command.
+        </p>
+
+        <ul>
+          <li>A <code>Y</code> at the start of a command begins a binary command. Everything after the <code>Y</code>, up to the final <code>&lt;CR&gt;</code>, is binary data, which may contain any byte value. Spaces, <code>&lt;CR&gt;</code>, <code>&lt;NL&gt;</code> and other control characters within it are data, not separators.</li>
+          <li>Its length is given by its <i>Header</i>, and it ends with a <code>&lt;CR&gt;</code> at the position the <i>Header</i> determines. See <code><a href="#Y">Y</a></code>.</li>
+          <li>A middle dot (<code>&middot;</code>) separates fields within a binary command description, for readability only. It is not part of the command and is not sent. The length of each field of a binary command is given in a table accompanying the command description.</li>
         </ul>
 
         <h3><a name="commands"></a>The EBB Command Set<br></h3>
@@ -313,6 +329,7 @@
           <li><a href="#TR">TR</a> &mdash; Test Rate</li>
           <li><a href="#V">V</a> &mdash; Version Query</li>
           <li><a href="#XM">XM</a> &mdash; Stepper Move, for Mixed-axis Geometries</li>
+          <li><a href="#Y">Y</a> &mdash; Batched Binary Low-level Moves</li>
         </ul>
 
         <p/>
@@ -1948,7 +1965,7 @@
               <li><i>FIFOStatus</i> is 1 if the FIFO is not empty, and 0 if the FIFO is empty.</li>
             </ul>
             <p>
-              <i>Motor1Status</i> and <i>Motor2Status</i> describe the command that is executing now. During a step-limited move (SM, XM, HM, LM, L3), a motor is reported as moving while its axis still has steps to take. During a time-limited move (LT, T3, TD), a motor is reported as moving for the whole move if its axis has a nonzero <i>Rate</i>, <i>Accel</i> or <i>Jerk</i>, even if those values are too small to produce a step. During any other command, such as a delay (an SM with zero steps) or a pen or servo move, both are 0.
+              <i>Motor1Status</i> and <i>Motor2Status</i> describe the command that is executing now. During a step-limited move (SM, XM, HM, LM, L3), a motor is reported as moving while its axis still has steps to take. During a time-limited move (LT, T3, TD, or a record of a <code><a href="#Y">Y</a></code> command), a motor is reported as moving for the whole move if its axis has a nonzero <i>Rate</i>, <i>Accel</i> or <i>Jerk</i>, even if those values are too small to produce a step. During any other command, such as a delay (an SM with zero steps) or a pen or servo move, both are 0.
             </p>
             <p>
               The definition of a "motion command" is any command that has a time associated with it. For example, all <code><a href="#SM">SM</a></code> commands. Also, any Command (like <code><a href="#S2">S2</a></code>, <code><a href="#SP">SP</a></code>, or <code><a href="#TP">TP</a></code>) that uses a <i>delay</i> or <i>duration</i> parameter. All of these commands cause the motion processor to perform an action that takes some length of time, which then prevents later motion commands from running until they have finished.
@@ -3052,6 +3069,217 @@
           </li>
         </ul>
 
+
+        <hr class="short" />
+        <h4><a name="Y"></a>"Y" &mdash; Batched Binary Low-level Moves</h4>
+
+        <ul>
+          <li><span style="font-weight: bold;">Command:</span> <code>[&lt;CR&gt;]Y&middot;<i>Header</i>&middot;<i>Record_1</i>&middot;&hellip;&middot;<i>Record_N</i>&middot;<i>Checksum</i>&middot;&lt;CR&gt;</code></li>
+          <li><span style="font-weight: bold;">Record:</span> <code><i>Intervals</i>&middot;<i>AdjRate1</i>&middot;<i>AdjAccel1</i>&middot;<i>Jerk1</i>&middot;<i>AdjRate2</i>&middot;<i>AdjAccel2</i>&middot;<i>Jerk2</i></code></li>
+          <li><span style="font-weight: bold;">Response (future mode):</span> <code>Y&lt;NL&gt;</code></li>
+          <li><span style="font-weight: bold;">Response (legacy mode; default):</span> <code>OK&lt;CR&gt;&lt;NL&gt;</code></li>
+          <li><span style="font-weight: bold;">Firmware versions:</span> 3.2.0 and above</li>
+          <li><span style="font-weight: bold;">Execution:</span> Added to FIFO motion queue (one FIFO entry per record)</li>
+          <li><span style="font-weight: bold;">Arguments:</span>
+          <p>
+            Unlike all other EBB commands, everything between the <code>Y</code> and the final <code>&lt;CR&gt;</code> is <b>binary data</b>, not ASCII text, and there are no commas between fields. The <i>Header</i> gives the number of records, which determines the length of the command. All multi-byte fields are little-endian (least significant byte first), and signed fields are two's complement. All 3-byte fields are signed 24 bit integers, in the range from -8388608 to 8388607.
+          </p>
+            <table border="1" cellpadding="2" cellspacing="2" style="margin-left:10%;width:80%;">
+              <tbody>
+                <tr style="font-weight:bold;">
+                  <td style="text-align:left">Field</td>
+                  <td>[&lt;CR&gt;]</td>
+                  <td>Y</td>
+                  <td><i>Header</i></td>
+                  <td><i>Record_1</i></td>
+                  <td>&hellip;</td>
+                  <td><i>Record_N</i></td>
+                  <td><i>Checksum</i></td>
+                  <td>&lt;CR&gt;</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:bold;text-align:left">Bytes</td>
+                  <td>1</td>
+                  <td>1</td>
+                  <td>1</td>
+                  <td>20</td>
+                  <td></td>
+                  <td>20</td>
+                  <td>1</td>
+                  <td>1</td>
+                </tr>
+              </tbody>
+            </table>
+          <ul>
+            <li>
+              <i>Header</i> is one byte:
+            <table border="1" cellpadding="2" cellspacing="2" style="margin-left:10%;width:80%;">
+              <tbody>
+                <tr style="font-weight:bold;">
+                  <td style="text-align:left">Bit</td>
+                  <td>7</td>
+                  <td>6</td>
+                  <td>5</td>
+                  <td>4</td>
+                  <td colspan="4">3&ndash;0</td>
+                </tr>
+                <tr>
+                  <td style="font-weight:bold;text-align:left">Value</td>
+                  <td>1</td>
+                  <td>0</td>
+                  <td>0</td>
+                  <td><i>Clear</i></td>
+                  <td colspan="4"><i>N</i></td>
+                </tr>
+              </tbody>
+            </table>
+              <ul>
+                <li>Bit 7: must be 1.</li>
+                <li>Bits 6&ndash;5: reserved; must be 0.</li>
+                <li>Bit 4: <i>Clear</i>. Setting this bit to 1 clears both step accumulators before the first record of the command, exactly as <i>Clear</i>&nbsp;=&nbsp;3 would in the first record's equivalent <code><a href="#T3">T3</a></code> command (see Example 2). If it is 0, the accumulators are left as they are.</li>
+                <li>Bits 3&ndash;0: <i>N</i>, the number of records that follow, from 1 to 12.</li>
+              </ul>
+            </li>
+            <li>
+              <i>Record_1</i> through <i>Record_N</i> are each 20 bytes, with the fields below in this order. Each record is one move, equivalent to one <code><a href="#T3">T3</a></code> command. The fields are in the same order as the arguments of <code>T3</code>.
+            <table border="1" cellpadding="2" cellspacing="2" style="margin-left:10%;width:80%;">
+              <tbody>
+                <tr style="font-weight:bold;">
+                  <td style="text-align:left">Field</td>
+                  <td><i>Intervals</i></td>
+                  <td><i>AdjRate1</i></td>
+                  <td><i>AdjAccel1</i></td>
+                  <td><i>Jerk1</i></td>
+                  <td><i>AdjRate2</i></td>
+                  <td><i>AdjAccel2</i></td>
+                  <td><i>Jerk2</i></td>
+                </tr>
+                <tr>
+                  <td style="font-weight:bold;text-align:left">Bytes</td>
+                  <td>2</td>
+                  <td>3</td>
+                  <td>3</td>
+                  <td>3</td>
+                  <td>3</td>
+                  <td>3</td>
+                  <td>3</td>
+                </tr>
+              </tbody>
+            </table>
+              <ul>
+                <li>
+                  <i>Intervals</i> (2 bytes) is an unsigned 16 bit integer in the range from 1 to 65535, which specifies the duration of the move, in units of 40 &mu;s intervals. The longest move is therefore 2.6214 s; use <code><a href="#T3">T3</a></code> for longer moves.
+                </li>
+                <li>
+                  <i>AdjRate1</i> and <i>AdjRate2</i> give each axis's starting rate, divided by 256: the EBB uses this value multiplied by 256, giving a range of -2147483648 to 2147483392 in the same units as the <code><a href="#T3">T3</a></code> rate. This is the <i>pre-adjusted</i> starting rate, not the <i>Rate</i> argument of <code>T3</code>.
+                </li>
+                <li>
+                  <i>AdjAccel1</i> and <i>AdjAccel2</i> give each axis's starting acceleration, divided by 16: the EBB uses this value multiplied by 16, giving a range of -134217728 to 134217712 in the same units as the <code><a href="#T3">T3</a></code> acceleration. This is the <i>pre-adjusted</i> starting acceleration, not the <i>Accel</i> argument of <code>T3</code>.
+                </li>
+                <li>
+                  <i>Jerk1</i> and <i>Jerk2</i> have the same meaning and units as the <i>Jerk</i> arguments of <code><a href="#T3">T3</a></code>, and are used without scaling.
+                </li>
+              </ul>
+            </li>
+            <li>
+              <i>Checksum</i> is one byte: the 8-bit two's complement checksum, as described for <code><a href="#CU">CU,54</a></code>, of all bytes from the <code>Y</code> through the last byte of the last record. It is always required, whether or not checksums are turned on with <code>CU,54</code>.
+            </li>
+            <li>
+              The optional leading <code>&lt;CR&gt;</code> is recommended. It is ignored after a complete command, and it ends any incomplete preceding ASCII command, so that the <code>Y</code> is recognized. It does not end an incomplete <code>Y</code> command; to recover from one, use the resynchronizing sequence described below. The <code>Y</code> may be uppercase or lowercase (0x59 or 0x79).
+            </li>
+          </ul>
+          </li>
+          <li>
+            <span style="font-weight: bold;">Description:</span>
+            <p>
+              The <code>Y</code> command sends up to 12 moves in a single command, in a compact binary form. Each move behaves like a <code><a href="#T3">T3</a></code> command, with its values sent in the form that the EBB uses internally, so that no ASCII conversion or arithmetic is needed before the moves are queued. The EBB sends a single response after all of the records in the command have been added to the motion queue. This allows a much higher rate of short moves than is possible with <code>T3</code>, though it trades off maximum command execution time as well as range in jerk, and resolution in acceleration and initial rate.
+            </p>
+            <p>
+              <b>Methods and consequences:</b>
+              For each record, the EBB uses the starting values <i>R</i>&nbsp;=&nbsp;256&nbsp;&times;&nbsp;<i>AdjRate</i>, <i>A</i>&nbsp;=&nbsp;16&nbsp;&times;&nbsp;<i>AdjAccel</i>, and <i>J</i>&nbsp;=&nbsp;<i>Jerk</i> for each axis, with no further adjustment. The move then proceeds exactly as a <code><a href="#T3">T3</a></code> move does after its pre-adjustment.
+            </p>
+            <p>
+              <b>Converting from <code>T3</code>:</b>
+              <code><a href="#T3">T3</a></code> pre-adjusts its starting rate and acceleration before a move begins. To send the equivalent of <code>T3</code> values <i>Rate</i>, <i>Accel</i>, and <i>Jerk</i> for an axis, first compute the pre-adjusted values
+            </p>
+            <ul class="no_bullets">
+              <li><i>R</i>&nbsp;=&nbsp;<i>Rate</i>&nbsp;&minus;&nbsp;trunc(<i>Accel</i>&nbsp;/&nbsp;2)&nbsp;+&nbsp;trunc(<i>Jerk</i>&nbsp;/&nbsp;6)</li>
+              <li><i>A</i>&nbsp;=&nbsp;<i>Accel</i>&nbsp;&minus;&nbsp;<i>Jerk</i></li>
+            </ul>
+            <p>
+              where trunc() discards any fractional part, rounding toward zero as in C integer division: for example, trunc(7&nbsp;/&nbsp;2)&nbsp;=&nbsp;3 and trunc(&minus;7&nbsp;/&nbsp;2)&nbsp;=&nbsp;&minus;3. Each value is computed exactly, without 32 bit overflow. Then send <i>R</i>&nbsp;/&nbsp;256 and <i>A</i>&nbsp;/&nbsp;16, as integers, as the <i>AdjRate</i> and <i>AdjAccel</i> fields, and <i>Jerk</i> unchanged. Any values within the field ranges are valid, and the EBB executes them exactly as sent. For the closest equivalent of the <code>T3</code> command, round each to the nearest integer, rounding a value exactly halfway between two integers away from zero (2.5 becomes 3, and &minus;2.5 becomes &minus;3). See Example 2.
+            </p>
+            <p>
+              <b>Errors:</b> In every error case, <b>none</b> of the records in the command are added to the motion queue, and the error is reported immediately, as described in <a href="#states">Returned Errors</a>. After the error response, the EBB ignores all input, including any commands already sent after the failed one, until it receives the resynchronizing sequence described below. (The one exception is a <i>Header</i> byte that is a <code>&lt;CR&gt;</code>.) So no command sent after a failed <code>Y</code> command runs until the host has resynchronized.
+            </p>
+            <ul>
+              <li>If the <i>Header</i> is invalid (bit 7 clear, a reserved bit set, or <i>N</i> outside 1 to 12), the EBB returns <code>!6 Err: Invalid parameter value</code>. If the <i>Header</i> byte is itself a <code>&lt;CR&gt;</code>, that <code>&lt;CR&gt;</code> ends the command, and the bytes after it are read as the next command; no resynchronizing is needed in that case.</li>
+              <li>If the byte following the <i>Checksum</i> is not a <code>&lt;CR&gt;</code>, the EBB returns <code>!6 Err: Invalid parameter value</code>. This usually means that the command did not contain the number of bytes given by its <i>Header</i>.</li>
+              <li>If the byte following the <i>Checksum</i> is a <code>&lt;CR&gt;</code> but the <i>Checksum</i> is incorrect, the EBB returns <code>!9 Err: Checksum incorrect, expected XXX</code>.</li>
+              <li>If any record has <i>Intervals</i> equal to 0 and parameter limit checking is on (<code>CU,2</code>, on by default), the EBB returns <code>!6 Err: Invalid parameter value</code>. If limit checking is off, such a record is queued but produces no motion, and completes in one 40&nbsp;&mu;s interval; if it is the first record and <i>Clear</i> is set, the accumulators are still initialized.</li>
+            </ul>
+            <p>
+              <b>Resynchronizing:</b> To return the EBB to a known state (when first connecting, after an interrupted send, or when an expected response does not arrive), send at least 242 bytes of 0x00 followed by a <code>&lt;CR&gt;</code>, then send <code>V&lt;CR&gt;</code>, and discard all responses up to and including the response to <code>V</code>. If a <code>Y</code> command was incomplete, the 0x00 bytes complete it and it is rejected with <code>!6</code>; the 0x00 bytes left over, and the <code>&lt;CR&gt;</code>, then end the skipping that follows the error. This sequence is harmless at any time between commands.
+            </p>
+            <p>
+              After an error response to a <code>Y</code> command, a shorter sequence is enough, since the EBB is then skipping input and not within a command: at least 32 bytes of 0x00 in a row followed by a <code>&lt;CR&gt;</code>, then <code>V&lt;CR&gt;</code> as above. (Use the full sequence whenever a <code>Y</code> command might be incomplete.) While skipping input, the EBB ignores all other commands, including <code>ES</code>; to stop motion after an error, resynchronize first.
+            </p>
+            <p>
+              If the EBB is waiting for space in the motion queue, it reads the sequence, and responds to <code>V</code>, only after the command it is working on has been queued, which can take as long as the moves ahead of it in the queue. Responses to commands sent before the sequence can arrive at any time until the response to <code>V</code>.
+            </p>
+            <p>
+              <b>Other notes:</b>
+            </p>
+            <ul>
+              <li>As with all motion commands, if the motion queue does not have room for all of the records, the EBB waits for space to become available before processing any further commands, and sends the response once the last record has been queued.</li>
+              <li>If a Limit Switch Stop is in effect (see <code>CU,51</code>), the command is acknowledged as usual, but its records are ignored and not queued, as with other motion commands. If the Limit Switch Stop occurs while the command is waiting for space in the motion queue, the records not yet queued are discarded, and the command is still acknowledged.</li>
+              <li>For the highest rate of short moves, put as many records in each command as practical (up to 12), and send each <code>Y</code> command without waiting for the response to the previous one, so that it is already on its way when the EBB finishes the current command. (A host that does this must still read every response; after any error response, resynchronize as described above.) See <a href="#performance">Performance</a>.</li>
+            </ul>
+          </li>
+          <li>
+            <span style="font-weight: bold;">Example 1:</span> One record, equivalent to <code>T3,2500,256000000,0,0,0,0,0</code>: axis 1 moves at about 2980 steps/s for 0.1 s, axis 2 stationary, no clear. In hexadecimal:
+            <ul class="no_bullets">
+              <li><code>0D 59 81</code></li>
+              <li><code>C4 09 40 42 0F 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00</code></li>
+              <li><code>C8 0D</code></li>
+            </ul>
+            <code>81</code> is the header (<i>N</i>&nbsp;=&nbsp;1, no clear); <code>C4 09</code> is <i>Intervals</i>&nbsp;=&nbsp;2500; <code>40 42 0F</code> is <i>AdjRate1</i>&nbsp;=&nbsp;256000000&nbsp;/&nbsp;256&nbsp;=&nbsp;1000000; and <code>C8</code> is the checksum. With two records and <i>Clear</i> set, the header would be <code>92</code>.
+          </li>
+          <li>
+            <span style="font-weight: bold;">Example 2:</span> Converting the values of <code>T3,1000,100000000,123457,-1001,-50000000,-40001,7</code> to the fields of one <code>Y</code> record:
+            <table border="1" cellpadding="2" cellspacing="2" style="margin-left:0;width:100%;">
+              <tbody>
+                <tr style="font-weight:bold;">
+                  <td style="text-align:left">Step</td>
+                  <td>Axis 1</td>
+                  <td>Axis 2</td>
+                </tr>
+                <tr><td style="text-align:left"><code>T3</code> <i>Rate</i>, <i>Accel</i>, <i>Jerk</i></td><td>100000000, 123457, &minus;1001</td><td>&minus;50000000, &minus;40001, 7</td></tr>
+                <tr><td style="text-align:left">trunc(<i>Accel</i>&nbsp;/&nbsp;2)</td><td>61728</td><td>&minus;20000</td></tr>
+                <tr><td style="text-align:left">trunc(<i>Jerk</i>&nbsp;/&nbsp;6)</td><td>&minus;166</td><td>1</td></tr>
+                <tr><td style="text-align:left"><i>R</i>&nbsp;=&nbsp;<i>Rate</i>&nbsp;&minus;&nbsp;trunc(<i>Accel</i>&nbsp;/&nbsp;2)&nbsp;+&nbsp;trunc(<i>Jerk</i>&nbsp;/&nbsp;6)</td><td>99938106</td><td>&minus;49979999</td></tr>
+                <tr><td style="text-align:left"><i>R</i>&nbsp;/&nbsp;256</td><td>390383.2265625</td><td>&minus;195234.37109375</td></tr>
+                <tr><td style="text-align:left"><i>AdjRate</i> (bytes sent)</td><td>390383 (<code>EF F4 05</code>)</td><td>&minus;195234 (<code>5E 05 FD</code>)</td></tr>
+                <tr><td style="text-align:left"><i>A</i>&nbsp;=&nbsp;<i>Accel</i>&nbsp;&minus;&nbsp;<i>Jerk</i></td><td>124458</td><td>&minus;40008</td></tr>
+                <tr><td style="text-align:left"><i>A</i>&nbsp;/&nbsp;16</td><td>7778.625</td><td>&minus;2500.5</td></tr>
+                <tr><td style="text-align:left"><i>AdjAccel</i> (bytes sent)</td><td>7779 (<code>63 1E 00</code>)</td><td>&minus;2501 (<code>3B F6 FF</code>), rounded away from zero</td></tr>
+                <tr><td style="text-align:left"><i>Jerk</i> (bytes sent)</td><td>&minus;1001 (<code>17 FC FF</code>)</td><td>7 (<code>07 00 00</code>)</td></tr>
+              </tbody>
+            </table>
+            <i>Intervals</i> is 1000 (<code>E8 03</code>). In record order, the 20 bytes are:
+            <ul class="no_bullets">
+              <li><code>E8 03 EF F4 05 63 1E 00 17 FC FF 5E 05 FD 3B F6 FF 07 00 00</code></li>
+            </ul>
+            Because of the rounding, this record does not reproduce the original command exactly. The move that it performs is exactly that of:
+            <ul class="no_bullets">
+              <li><code>T3,1000,99999945,123463,-1001,-49999909,-40009,7</code></li>
+            </ul>
+            The differences are small, but they slightly change the motion. The final values of the step accumulators will typically differ from those of the original command, and the final number of steps taken can also differ. In this example, starting with both accumulators at 0, the two commands take the same number of steps, but the final position of axis 1 differs by about 0.0014 steps and that of axis 2 by about 0.0018 steps.
+          </li>
+          <li>
+            <span style="font-weight: bold;">Version History:</span> Added in v3.2.0
+          </li>
+        </ul>
         <hr>
 
         <h2><a name="states"></a>Returned Errors</h2>
