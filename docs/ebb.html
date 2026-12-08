@@ -167,6 +167,7 @@
             <li><code><a href="#ND">ND</a></code> &mdash; Node count Decrement. <i>Migrate to:</i> <code><a href="#SL">SL</a></code></li>
             <li><code><a href="#NI">NI</a></code> &mdash; Node count Increment. <i>Migrate to:</i> <code><a href="#SL">SL</a></code></li>
             <li><code><a href="#QN">QN</a></code> &mdash; Query Node count. <i>Migrate to:</i> <code><a href="#QL">QL</a></code></li>
+            <li><code><a href="#SN">SN</a></code> &mdash; Set Node count (as of v3.1.11). <i>Migrate to:</i> <code><a href="#SL">SL</a></code></li>
             <li><code><a href="#I">I</a></code> &mdash; Input (digital).  <i>Migrate to:</i> <code><a href="#PI">PI</a></code></li>
             <li><code><a href="#O">O</a></code> &mdash; Output (digital). <i>Migrate to:</i> <code><a href="#PO">PO</a></code></li>
           </ul>
@@ -651,7 +652,7 @@
                     If the Limit Switch Mask is nonzero, the PortB pin states will be checked every 40 &mu;s. For any bit in the mask which is set, if that pin's state matches the corresponding bit state in the Limit Switch Target, then a Limit Switch Stop will be executed immediately.
                   </p>
                   <p>
-                    A Limit Switch Stop terminates any currently executing motion command and deletes any motion command in the motion FIFO. New stepper motion commands will be ignored until the condition is cleared. To clear the Limit Switch Stop condition, set the Limit Switch Mask value to zero with <code>CU,51,0</code>. The Limit Switch Stop condition can also be cleared by executing any <a href="#EM">EM</a> command or by resetting (e.g., rebooting) the EBB.
+                    A Limit Switch Stop terminates any currently executing motion command and deletes any motion command in the motion FIFO. New stepper motion commands will be ignored until the condition is cleared. To clear the Limit Switch Stop condition, set the Limit Switch Mask value to zero with <code>CU,51,0</code>. The Limit Switch Stop condition can also be cleared by resetting (e.g., rebooting) the EBB, or by executing any <a href="#EM">EM</a> command once the inputs no longer match the Limit Switch Target. While they still match, an EM command does not clear it. <code>CU,51,0</code> always clears it.
                   </p>
                   <p>
                     If Limit Switch Replies are enabled (<code>CU,53,1</code>) then a Limit Switch Stop will also cause the sending of a packet from the EBB. (See the Limit Switch Replies setting below.)
@@ -729,7 +730,7 @@
                     <span style="font-weight: bold;">Example 1:</span> If you want to send the command <code>SM,1000,1000,1000</code> with a checksum, you would send <code>SM,1000,1000,1000,153</code>. The 153 on the end is the checksum of all of the bytes up to but not including the comma before the checksum.
                   </p>
                   <p>
-                    <span style="font-weight: bold;">Example 2:</span> If you want to send the command <code>CU,54,0</code> (to turn off checksums) with a checksum but you don't know what the checksum should be, you could send an invalid checksum like <code>CU,54,0,0</code>. This will result in the response <code>!8 Err: Checksum incorrect, expected 119</code>. So you would know that the proper checksum value for this command is 119 and could send <code>CU,4,0,119</code>.
+                    <span style="font-weight: bold;">Example 2:</span> If you want to send the command <code>CU,54,0</code> (to turn off checksums) with a checksum but you don't know what the checksum should be, you could send an invalid checksum like <code>CU,54,0,0</code>. This will result in the response <code>!8 Err: Checksum incorrect, expected 119</code>. So you would know that the proper checksum value for this command is 119 and could send <code>CU,54,0,119</code>.
                   </p>
                   <p>
                     This parameter is new for <code>CU</code> in EBB firmware v3.0.
@@ -747,7 +748,7 @@
                 <li>
                   <i>Param_Number</i> = 61 : <b>Set new Stepper Disable Timeout value</b>
                   <p>
-                    This command will set the <i>Stepper_Disable_Timeout</i>. The <i>Param_Value</i> needs to be a decimal number between 0 and 65534 and is in units of seconds. At boot the <i>Stepper_Disable_Timeout</i> is zero, which disables this feature. Any time <i>Stepper_Disable_Timeout</i> is not zero the feature is enabled.
+                    This command will set the <i>Stepper_Disable_Timeout</i>. The <i>Param_Value</i> needs to be a decimal number in the range of 0 to 32767 (about 9.1 hours) and is in units of seconds. At boot the <i>Stepper_Disable_Timeout</i> is zero, which disables this feature. Any time <i>Stepper_Disable_Timeout</i> is not zero the feature is enabled.
                   </p>
                   <p>
                     When enabled, this feature will count down <i>Stepper_Disable_Timeout</i> seconds after the last motion command. When the count reaches zero, it will disable the two stepper motor drivers. This makes the stepper motors freewheel as well as reduces the current draw of the EBB significantly. If a new <i>Stepper_Disable_Timeout</i> value is set while the countdown is already ongoing, the countdown will begin again using the new value. If a new motion command is executed while counting down, the countdown will be stopped and will start back at <i>Stepper_Disable_Timeout</i> when all motion commands are complete.
@@ -827,7 +828,7 @@
         <h4><a name="EM"></a> "EM" &mdash; Enable Motors</h4>
 
         <ul>
-          <li><span style="font-weight: bold;">Command:</span> <code>EM,<i>Enable1</i>,<i>Enable2</i>&lt;CR&gt;</code></li>
+          <li><span style="font-weight: bold;">Command:</span> <code>EM,<i>Enable1</i>[,<i>Enable2</i>]&lt;CR&gt;</code></li>
           <li><span style="font-weight: bold;">Response (future mode):</span><code>EM&lt;NL&gt;</code></li>
           <li><span style="font-weight: bold;">Response (legacy mode; default):</span><code>OK&lt;CR&gt;&lt;NL&gt;</code></li>
           <li><span style="font-weight: bold;">Firmware versions:</span> All</li>
@@ -850,6 +851,7 @@
               <li>0: Disable motor 2</li>
               <li>1 through 5: Enable motor 2 (at whatever the previously set global step mode is)</li>
             </ul>
+            <p><i>Enable2</i> is optional. If it is omitted, motor 2's enable state is not changed.</p>
           </li>
           <li><span style="font-weight: bold;">Description:</span>
             <p>Enable or disable stepper motors and set step mode.</p>
@@ -869,6 +871,9 @@
               Because only <i>Enable1</i> can set the global step mode, <i>Enable2</i> simply enables or disables axis 2, and can not change the previously set step mode on its own.
             </p>
             <p>
+              Every EM command, when it executes, zeroes both global step positions (see <code><a href="#QS">QS</a></code>) and both step accumulators. This happens whatever its arguments, even when it leaves the motors' enable state and step mode unchanged. Because EM is added to the motion queue, this happens in order with queued motion commands.
+            </p>
+            <p>
               Note that this version of the command is for current versions of the EBB hardware, v1.2 and newer. (This includes all versions manufactured since September 2010.)
             </p>
           </li>
@@ -876,13 +881,7 @@
             <span style="font-weight: bold;">Example:</span> <code>EM,1,0\r</code> Enable motor 1, set global step mode to 1/16th and disable motor 2
           </li>
           <li>
-            <span style="font-weight: bold;">Example:</span> <code>EM,1,0\r</code> Enable motor 1, set global step mode to 1/16th and disable motor 2
-          </li>
-          <li>
-            <span style="font-weight: bold;">Example:</span> <code>EM,2\r</code> Set global step mode to 1/8 enable motor 1, and do not change motor 2's enable status. (<i>Enable2</i> is optional)
-          </li>
-          <li>
-            <span style="font-weight: bold;">Example:</span> <code>EM,2\r</code> Set global step mode to 1/8 enable motor 1, and do not change motor 2's enable status. (<i>Enable2</i> is optional)
+            <span style="font-weight: bold;">Example:</span> <code>EM,2\r</code> Set global step mode to 1/8, enable motor 1, and do not change motor 2's enable status. (<i>Enable2</i> is optional)
           </li>
           <li>
             <span style="font-weight: bold;">Example:</span> <code>EM,3,3\r</code> Set global step mode to 1/4 and enable both motors.
@@ -986,7 +985,7 @@
               This command will cause the two stepper motors to move from their current position, as defined by the global step counters, either to Home (0, 0) or to a new position that you specify relative to the Home position. It is worth noting that this is the only EBB motion command for which you can specify an absolute position to move to; all other motion commands are relative to the current position. This command is intended for "utility" moves, to or from a specific point, rather than for smooth or fast motion.
             </p>
             <p>
-              The current position at any given moment is stored in the global step counters, and can be read with the <code><a href="#QS">QS</a></code> query. This position <i>does not</i> refer to an absolute position in physical space, but rather the location where the motors were enabled. The global step counters are reset to zero whenever the motors are enabled, disabled, or have their microstep size changed (all via the <code>EM</code> command). The step counter can also be cleared directly by the <code><a href="#CS">CS</a></code> command.
+              The current position at any given moment is stored in the global step counters, and can be read with the <code><a href="#QS">QS</a></code> query. This position <i>does not</i> refer to an absolute position in physical space, but rather the location where the motors were enabled. The global step counters are reset to zero by every <code><a href="#EM">EM</a></code> command, when it executes. The step counter can also be cleared directly by the <code><a href="#CS">CS</a></code> command.
             </p>
             <p>
               The step rate at which the move should happen is specified as a parameter. If no destination position is specified, then the move is towards the Home position (0, 0).
@@ -1256,7 +1255,7 @@
             <ul class="no_bullets">
               <li><code>L3,80000000,1000,0,50,40000000,600,0,-30</code></li>
             </ul>
-            Axis 1 moves 1000 steps and axis 2 moves 600 steps, both with initial rates and jerk but zero initial acceleration. Accumulators are not cleared.
+            Axis 1 moves 1000 steps. Axis 2 takes 600 steps in total: its negative jerk slows it to a stop after 20 steps, then reverses it for the remaining 580, so it ends 560 steps behind its starting position. Both axes start with initial rates and jerk but zero initial acceleration. Accumulators are not cleared.
           </li>
           <li>
             <span style="font-weight: bold;">Version History:</span> Added in firmware v3.0.
@@ -1362,6 +1361,7 @@
             <code>MR,71&lt;CR&gt;&lt;NL&gt;</code>
           </li>
 
+          <li><span style="font-weight: bold;">Version History:</span> v3.1.11: error replies now have the same form as for other commands (<code>!6 Err: &hellip;</code> in legacy mode, <code>MR,!6 Err: &hellip;</code> in future mode). Earlier versions printed <code>MR,!6 Err: &hellip;</code> in legacy mode and <code>MR,,!6 Err: &hellip;</code> in future mode.</li>
         </ul>
 
         <hr class="short" />
@@ -1612,6 +1612,7 @@
           <li>
             <span style="font-weight: bold;">Example Return Packet (legacy mode; default):</span><code>PI,1&lt;CR&gt;&lt;NL&gt;</code>
           </li>
+          <li><span style="font-weight: bold;">Version History:</span> v3.1.11: error replies now have the same form as for other commands (<code>!6 Err: &hellip;</code> in legacy mode, <code>PI,!6 Err: &hellip;</code> in future mode). Earlier versions printed <code>PI,!6 Err: &hellip;</code> in legacy mode and <code>PI,,!6 Err: &hellip;</code> in future mode.</li>
         </ul>
 
         <hr class="short"/>
@@ -1846,7 +1847,7 @@
               </tbody>
             </table>
             <p>
-              <div style="font-weight:bold;">Bit 7: Limit Switch Triggered</div> This bit is 1 if the limit switch triggered. It will be a 0 if the Limit Switch Trigger has not fired or if the limit switch feature is disabled. This bit stays set (reading <code>QG</code> does not clear it) until the limit switch feature is turned off with <code><a href="#CU">CU,51,0</a></code> or the EBB is reset with <code><a href="#R">R</a></code>. While it is set, motion commands are acknowledged but ignored.
+              <div style="font-weight:bold;">Bit 7: Limit Switch Triggered</div> This bit is 1 if the limit switch triggered. It will be a 0 if the Limit Switch Trigger has not fired or if the limit switch feature is disabled. This bit stays set (reading <code>QG</code> does not clear it) until the limit switch feature is turned off with <code><a href="#CU">CU,51,0</a></code>, an <a href="#EM">EM</a> command executes once the inputs no longer match the Limit Switch Target, or the EBB is reset with <code><a href="#R">R</a></code>. While it is set, motion commands are acknowledged but ignored.
             </p>
             <p>
               <div style="font-weight:bold;">Bit 6: Power Lost Flag</code></div> This bit is 1 if the V+ power input has gone below <code>Power_Lost_Threshold</code> since the last time the <code>QG</code> query was executed. If set, executing this query will clear the bit. See <code>CU,60</code>.
@@ -1861,10 +1862,10 @@
               <div style="font-weight:bold;">Bit 3: CMD &mdash; Command Executing</div> This bit will be 1 when a command is being executed, and 0 otherwise. The command may be a command that causes motion (like a motor move command) or any other command listed in this document as 'Execution: Added to FIFO motion queue'.
             </p>
             <p>
-              <div style="font-weight:bold;">Bit 2: MTR1 &mdash; Motor 1 moving</div> This bit is 1 when Motor 1 is in motion and 0 when it is idle.
+              <div style="font-weight:bold;">Bit 2: MTR1 &mdash; Motor 1 moving</div> This bit is 1 when Motor 1 is in motion and 0 when it is idle. See <code><a href="#QM">QM</a></code> for which commands count as motion.
             </p>
             <p>
-              <div style="font-weight:bold;">Bit 1: MTR2 &mdash; Motor 2 moving</div> This bit is 1 when Motor 2 is in motion and 0 when it is idle.
+              <div style="font-weight:bold;">Bit 1: MTR2 &mdash; Motor 2 moving</div> This bit is 1 when Motor 2 is in motion and 0 when it is idle. See <code><a href="#QM">QM</a></code> for which commands count as motion.
             </p>
             <p>
               <div style="font-weight:bold;">Bit 0: FIFO &mdash; FIFO motion queue not empty</div> This bit will be 1 when a command is executing <i>and</i> a one or more commands are awaiting execution in the FIFO motion queue. It is 0 otherwise. The <b>CMD</b> bit will always be 1 when the <b>FIFO</b> bit is 1; if the FIFO is not empty, then a command is currently executing. Additional information about the motion queue can be found in the description of the <code><a href="#QM">QM</a></code> query.
@@ -1886,7 +1887,7 @@
             <span style="font-weight: bold;">Example Return Packet (legacy mode; default):</span> <code>3E&lt;CR&gt;&lt;NL&gt;</code>
             <p>This query returns value of <code>3E</code>, which corresponds to <code>0011 1110</code> in binary, indicates that the limit switch has not been triggered, the power has not gone below the set threshold, the PRG button has been pressed, the pen is down, a command is being executed, Motor 1 and Motor 2 are moving, and the FIFO motion queue is empty.</p>
            </li>
-          <li><span style="font-weight: bold;">Version History:</span> V3.0: bit 7 now reports if the limit switch trigger has fired. Also with v3.0 bit 6 now reports the power lost flag. If you have PC code which is relying upon the old meanings of these bits (bit 7 was showing the state of the RB5 pin and bit 6 was showing the state of the RB2 pin) it will need to be updated to use v3.0.  The meaning of bit 4 has been corrected. Previous documentation versions had the state inverted.
+          <li><span style="font-weight: bold;">Version History:</span> V3.0: bit 7 now reports if the limit switch trigger has fired. Also with v3.0 bit 6 now reports the power lost flag. If you have PC code which is relying upon the old meanings of these bits (bit 7 was showing the state of the RB5 pin and bit 6 was showing the state of the RB2 pin) it will need to be updated to use v3.0.  The meaning of bit 4 has been corrected. Previous documentation versions had the state inverted. v3.1.11: bits 1 and 2 follow the same rules as QM's motor status.
           </li>
         </ul>
 
@@ -1941,11 +1942,14 @@
               Use this query to see what the EBB is currently doing. It will return the current state of the 'motion system', each motor's current state, and the state of the FIFO.
             </p>
             <ul>
-              <li><i>CommandStatus</i> is nonzero if any "motion commands" are presently executing, and zero otherwise.</li>
+              <li><i>CommandStatus</i> is 1 if any "motion commands" are presently executing, and 0 otherwise.</li>
               <li><i>Motor1Status</i> is 1 if motor 1 is currently moving, and 0 if it is idle.</li>
               <li><i>Motor2Status</i> is 1 if motor 2 is currently moving, and 0 if it is idle.</li>
               <li><i>FIFOStatus</i> is 1 if the FIFO is not empty, and 0 if the FIFO is empty.</li>
             </ul>
+            <p>
+              <i>Motor1Status</i> and <i>Motor2Status</i> describe the command that is executing now. During a step-limited move (SM, XM, HM, LM, L3), a motor is reported as moving while its axis still has steps to take. During a time-limited move (LT, T3, TD), a motor is reported as moving for the whole move if its axis has a nonzero <i>Rate</i>, <i>Accel</i> or <i>Jerk</i>, even if those values are too small to produce a step. During any other command, such as a delay (an SM with zero steps) or a pen or servo move, both are 0.
+            </p>
             <p>
               The definition of a "motion command" is any command that has a time associated with it. For example, all <code><a href="#SM">SM</a></code> commands. Also, any Command (like <code><a href="#S2">S2</a></code>, <code><a href="#SP">SP</a></code>, or <code><a href="#TP">TP</a></code>) that uses a <i>delay</i> or <i>duration</i> parameter. All of these commands cause the motion processor to perform an action that takes some length of time, which then prevents later motion commands from running until they have finished.
             </p>
@@ -1956,7 +1960,7 @@
               The same process happens if the FIFO size is increased in size using the <code>CU,4,x</code> command. There can be one command that is being executed, some number of commands in the FIFO, and if the FIFO fills up, then one command 'stuck' in USB parsing until space opens up in the FIFO.
             </p>
           </li>
-          <li><span style="font-weight: bold;">Version History:</span> Added in v2.4.4</li>
+          <li><span style="font-weight: bold;">Version History:</span> Added in v2.4.4. v3.1.11: <i>Motor1Status</i> and <i>Motor2Status</i> describe the command now executing. Earlier versions repeated the previous move's status during delays and pen moves, and reported only motor 1 during LT, T3 and TD.</li>
           <li><span style="font-weight: bold;">Deprecation notice:</span> <code>QM</code> is deprecated as of EBB firmware v3.0 and will be removed in a future firmware version. It is recommended to use <a href="#QG">QG</a> instead.</li>
         </ul>
 
@@ -2051,13 +2055,13 @@
           <li>
             <span style="font-weight: bold;">Description:</span>
             <p>
-              This query prints out the current Motor 1 and Motor 2 global step positions. Each of these positions is a 32 bit signed integer, that keeps track of the positions of each axis. The <code>CS</code> command can be used to set these positions to zero.
+              This query prints out the current Motor 1 and Motor 2 global step positions. Each of these positions is a 32 bit signed integer, that keeps track of the positions of each axis. The <code><a href="#CS">CS</a></code> and <code><a href="#EM">EM</a></code> commands set these positions to zero.
             </p>
             <p>
               Every time a step is taken, the appropriate global step position is incremented or decremented depending on the direction of that step.
             </p>
             <p>
-              The global step positions can be be queried even while the motors are stepping, and it will be accurate the instant that the query is executed, but the values will change as soon as the next step is taken. It is normally good practice to wait until stepping motion is complete (you can use the <code>QM</code> query to check if the motors have stopped moving) before checking the current positions.
+              The global step positions can be queried even while the motors are stepping, and it will be accurate the instant that the query is executed, but the values will change as soon as the next step is taken. It is normally good practice to wait until stepping motion is complete (you can use the <code>QM</code> query to check if the motors have stopped moving) before checking the current positions.
             </p>
           </li>
           <li><span style="font-weight: bold;">Example Return Packet (future mode):</span> <code>QS,1421,-429&lt;NL&gt;</code></li>
@@ -2171,6 +2175,7 @@
               </ul>
             </p>
           </li>
+          <li><span style="font-weight: bold;">Version History:</span> v3.1.11: error replies now have the same form as for other commands (<code>!6 Err: &hellip;</code> in legacy mode, <code>QU,!6 Err: &hellip;</code> in future mode). Earlier versions printed <code>QU,!6 Err: &hellip;</code> in legacy mode and <code>QU,,!6 Err: &hellip;</code> in future mode.</li>
         </ul>
 
         <hr class="short"/>
@@ -2231,8 +2236,8 @@
                 <p>The "on time" of the signal, in units of 1/12,000,000th of a second (about 83.3 ns).</p>
               </li>
               <li>
-                <i>Output_Pin</i>, a number in the range 0 to 24.
-                <p>The physical RPx pin number to use for generating the servo pulses.<br></p>
+                <i>Output_Pin</i>, a number in the range 1 to 24.
+                <p>The physical RPx pin number to use for generating the servo pulses. Use one of the RPx numbers in the table below: RP1 through RP11, RP13, RP17 or RP18. RP0 (RA0) is not available as an S2 output. Values from 1 to 24 that are not in the table are also accepted, but those pins are used by the EBB for its own functions and should not be used. Values above 24 give an error.</p>
               </li>
               <li>
                 <i>Rate</i> (optional), a number in the range 0 to 65535.
@@ -2250,7 +2255,7 @@
               This command allows you to control the RC servo output system on the EBB, to configure generic RC servo outputs.
             </p>
             <p>
-              <b>Servo channels and time slices:</b> Including the pen-lift servo, there are (by default) 8 software-defined RC servo 'channels', which have no physical meaning other than we can output up to 8 separate signals at once. These channels are internally assigned as you use the S2 command to create additional servo outputs, up to a maximum of 8 (this maximum can be changed with the SC,8,X command).
+              <b>Servo channels and time slices:</b> Including the pen-lift servo, there are (by default) 8 software-defined RC servo 'channels', which have no physical meaning other than we can output up to 8 separate signals at once. These channels are internally assigned as you use the S2 command to create additional servo outputs, up to a maximum of 8 (this maximum can be changed with the SC,8,X command). If all channels are in use, an S2 command for a new pin is ignored (it still replies OK). Use <code>S2,0,<i>Output_Pin</i></code> to free a channel.
             </p>
             <p>
               Many I/O pins on the MCU have RPx numbers (please refer to the schematic), and you can output RC servo pulses on up to 8 of these RPx pins at once.
@@ -2274,7 +2279,7 @@
               <b>Motion Queue:</b> In all cases but one, S2 commands are added to the motion queue, even if their <i>Delay</i> parameters are 0. This means that they will always execute in their correct place in the stream of SM, TP, etc. commands. (The special command <code>S2,0,<i>Output_Pin</i>&lt;CR&gt;</code> disables the servo output for <i>Output_Pin</i> immediately and is not added to the queue.)
             </p>
             <p>
-              <b>Collisions with SP and TP:</b> The normal pen up/down servo control (SP and TP) commands internally use the S2 command to manage their actions through one of the software-defined channels. If desired, you can use the S2 command to disable this channel, for example if you need access to all four channels.
+              <b>Collisions with SP, TP and SC,1:</b> The normal pen up/down servo control (SP and TP) commands internally use the S2 command to manage their actions through one of the software-defined channels. If desired, you can use the S2 command to disable this channel, for example if you need access to all eight channels. SP, TP and SC,1 control the pen servo through the same servo system, and can interfere with S2 outputs, including S2 outputs on the same pin as the engraver (<a href="#SE">SE</a>). Using S2 on RP6 (the engraver pin, B3) disables SE until the EBB is reset with <code><a href="#R">R</a></code> or rebooted with <code><a href="#RB">RB</a></code>.
             </p>
             <p>
               <b>Turn-on condition:</b> Note that the S2 command will always make <i>Output_Pin</i> an output before it starts outputting pulses to that pin.
@@ -2358,7 +2363,7 @@
             </table>
           </li>
           <li>
-            <span style="font-weight: bold;">Example:</span> <code>S2,24000,6\r</code> Use RP6 as a RC servo output, and set its on-time to 2 ms.
+            <span style="font-weight: bold;">Example:</span> <code>S2,24000,5\r</code> Use RP5 (pin RB2) as a RC servo output, and set its on-time to 2 ms.
           </li>
           <li>
             <span style="font-weight: bold;">Example:</span> <code>S2,0,5\r</code> Turn off the output on RP5 (which is pin RB2) so it stops sending any pulses.
@@ -2408,6 +2413,7 @@
                 <li><code>SC,1,1</code> Enable only the RC servo output (RB1) for pen up/down movement.</li>
                 <li><code>SC,1,2</code> Enable both the solenoid (RB4) and RC servo (RB1) outputs for pen up/down movement (default)</li>
               </ul>
+              <p>After setting the pen lift mechanism, SC,1 acts as if an <code><a href="#SP">SP</a></code> command had been sent for the current pen state (as <code>SP,1</code> or <code>SP,0</code>, with no duration): the pen position is added to the motion queue, and power to the RC servo output is turned on. This happens for every SC,1 value, including SC,1,0. SC,1,0 also stops the pen servo's RC signal immediately.</p>
             </li>
             <li>
               <code>SC,2,<i>Value2</i></code> Stepper signal control. <i>Value2</i> may be 0, 1 or 2. 
@@ -2495,7 +2501,7 @@
               This command is used to enable and disable the engraver PWM output on RB3 (called B3 on the board), and also set its output power. Use SE,0 to disable this feature.
             </p>
             <p>
-              The <i>Power</i> argument represents the power (duty cycle of the PWM signal), where 0 is always off and 1023 is always on. If this optional argument is not included, then the power will be set at 512 (50&percnt;) duty cycle.
+              The <i>Power</i> argument represents the power (duty cycle of the PWM signal), where 0 is always off and 1023 is maximum power. At 1023 the output is on for 1023/1024 (99.9%) of each PWM cycle: very nearly, but not quite, always on. If you need B3 on 100% of the time, use <code><a href="#PO">PO,B,3,1</a></code> instead of SE. Once SE has been used, B3 stays connected to the PWM (even after <code>SE,0</code>) and PO cannot change it until the EBB is reset with <code><a href="#R">R</a></code> or rebooted with <code><a href="#RB">RB</a></code>. If this optional argument is not included, then the power will be set at 512 (50&percnt;) duty cycle.
             </p>
             <p> 
               If the <i>Use_Motion_Queue</i> parameter has the value of 1, then this SE command will be added to the motion queue just like SM and SP commands, and thus will be executed when the previous motion commands have finished. Note that if you need to use this argument, the <i>Power</i> argument is not optional. If <i>Use_Motion_Queue</i> has value 0 (or if it is omitted) the command is executed immediately, and is not added to the queue.
@@ -2614,6 +2620,7 @@
           </li>
           <li><span style="font-weight: bold;">Example:</span> <code>SN,123456789\r</code> Set node counter to 123456789.</li>                    
           <li><span style="font-weight: bold;">Version History:</span>  Added in v1.9.5</li>
+          <li><span style="font-weight: bold;">Deprecation notice:</span> <code>SN</code> is deprecated as of EBB firmware v3.1.11 and will be removed in a future firmware version. It is recommended to use <a href="#SL">SL</a>/<a href="#QL">QL</a> instead.</li>
         </ul>
 
         <hr class="short" />
@@ -2718,7 +2725,7 @@
           <li><span style="font-weight: bold;">Execution:</span> Immediate</li>
           <li><span style="font-weight: bold;">Arguments:</span>
             <ul>
-              <li><i>NewNameString</i>: A string of ASCII characters from 0 to 16 characters in length.</li>
+              <li><i>NewNameString</i>: A string of ASCII characters from 0 to 16 characters in length, not including commas. Longer names are truncated to 16 characters.</li>
             </ul>
           </li>
           <li>
@@ -2728,14 +2735,14 @@
               After setting the EBBs nickname and rebooting, the EBB's USB Device Name will have the nickname appended at the end, after a comma. So if no name is set the Device Name will be "EiBotBoard,". But if the nickname is set to "East EBB", then the Device Name will be "EiBotBoard,East EBB". (The exact device name that appears to your computer is platform dependent.) The nickname will also appear as the USB device's "serial number." Note that the change may not be recognized by your computer until after you reboot the EBB. See the <code><a href="#RB">RB</a></code> command.
             </p>
             <p>
-              The nickname string can be any combination of ASCII characters, including an empty string which will clear the EBB's nickname. For best compatibility, use a nickname that is 3-16 characters in length, without apostrophes or quotation marks (single or double quotes) within the name.
+              The nickname string can be any combination of ASCII characters other than commas, including an empty string which will clear the EBB's nickname. A comma ends the name: anything after it is reported as an extra parameter (<code>!7</code>), and the nickname is not changed. For best compatibility, use a nickname that is 3-16 characters in length, without apostrophes or quotation marks (single or double quotes) within the name.
             </p>
             <p>
               Since calling this command requires a change to a particular flash memory cell-- which can only be changed a finite number of times -- it is best practice to avoid any use that involves automated, repeated changes to the nickname tag.
             </p>
             <p>Use the <code><a href="#QT">QT</a></code> command to retrieve the nickname at any time.</p>
           </li>
-          <li><span style="font-weight: bold;">Version History:</span>  Unchanged since firmware v2.5.5</li>
+          <li><span style="font-weight: bold;">Version History:</span> v3.1.11: names longer than 16 characters are truncated to 16, with no error. An ST command that reports an error no longer changes the nickname.</li>
         </ul>
      
         <hr class="short"/>
@@ -3021,9 +3028,6 @@
                 The minimum speed at which the EBB can generate steps for each motor is 0.00001164 steps/second. The maximum speed is 25,000 steps/second. If the XM command finds that the step rate for either axis falls outside the allowed range, it will output an error message and the move will not execute. (If limit checks have been disabled with <code><a href="#CU">CU</a>,2,0</code>, the rate will be silently clamped to the nearest limit instead.) Note that the range is checked on Axis 1 and Axis 2, NOT on Axis A and Axis B. (That is, the range is checked after performing the sum and difference.) While individual movement commands may be as short as a single step, there are practical limits to the rate at which commands can be issued, as discussed under <a href="#performance">Performance</a>.
               </p>
               <p>
-                Note: In current firmware, if a rate error is detected, the error message may be followed by an OK response.
-              </p>
-              <p>
                 Note that internally the EBB generates an ISR at the 25 kHz rate. Each time the ISR fires, the EBB determines if a step needs to be taken for a given axis or not. The practical result of this is that all steps will be 'quantized' to the 25 kHz (40 &mu;s) time intervals, and thus as the step rate gets close to 25 kHz the 'correct' time between steps will not be generated, but instead each step will land on a 40 &mu;s tick in time. In almost all cases normally used by the EBB, this doesn't make any difference because the overall proper length for the entire move will be correct.
               </p>
               <p>
@@ -3054,8 +3058,7 @@
         <p>
           When an error is found, the line ending after printing out the error will be <code>\n</code> when in Future Syntax Mode, or <code>\r\n</code>
           when in Legacy Syntax Mode. In Legacy Syntax Mode, a command that reports an error does not also send <code>OK</code>; the error line, ending in
-          <code>\r\n</code>, replaces the command's usual response. (One exception in current firmware: an <code><a href="#XM">XM</a></code> rate error may be
-          followed by an <code>OK</code> response; see the note under <code><a href="#XM">XM</a></code>.)
+          <code>\r\n</code>, replaces the command's usual response.
         </p>
         <p>
           Not every possible syntax error will result in the correct error code being reported.</p>
