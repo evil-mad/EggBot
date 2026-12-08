@@ -3510,7 +3510,7 @@
           Another important performance measure is the maximum rate at which sequential movement commands can be streamed to the EBB. This rate is expressed as the shortest move duration that can be sent to the EBB as a continuous stream of identical motion commands, such that there are no gaps between the last step of one move and the first step of the next move. For a high enough sustained rate of sufficiently short movement commands, the EBB will not be able to parse and queue each command prior to starting the subsequent move. The available CPU time available for parsing and queueing commands does depend on the active step rate, as the EBB shares CPU time between command parsing and step generation.
         </p>
         <p>
-          The following table shows the minimum move duration, in milliseconds, which the EBB can sustain indefinitely without gaps, using different move commands. All times were measured with step rates of approximately 25 kHz on both motors &mdash; a worst case condition rarely achieved in typical applications. 
+          The following table shows the minimum move duration, in milliseconds, which the EBB can sustain indefinitely without gaps, using different move commands. All times were measured with step rates of approximately 25 kHz on both motors &mdash; a worst case condition rarely achieved in typical applications. Times for firmware 3.2.0 were measured with the default FIFO size (see <code><a href="#CU">CU,4</a></code>), using the script <code>EBB_firmware/Testing/ebb_performance.py</code>, which streams identical moves without waiting for the EBB's responses. For these commands the FIFO size makes little difference. Each time is the shortest of several measurements, since a brief gap on the PC's side can make a single measurement longer. <code>SM</code> and <code>XM</code> durations are whole milliseconds. In the table, "---" means not measured, or that the command is not available in that firmware.
         </p>
         
         <p />
@@ -3520,32 +3520,122 @@
           <tbody>
             <tr style="font-weight:bold;">
               <td>Command</td>
-              <td>Firmware &gt;= 3.0.0</td>
+              <td>Firmware &gt;= 3.2.0</td>
+              <td>Firmware 3.0.0 &ndash; 3.1.x</td>
               <td>Firmware &gt;= 2.7.0 and &lt; 3.0.0</td>
               <td>Firmware &lt; 2.7.0</td>
             </tr>
             <tr>
               <td>SM</td>
               <td>2 ms</td>
+              <td>2 ms</td>
               <td>3-4 ms</td>
               <td>4-7 ms</td>
             </tr>
             <tr>
+              <td>XM</td>
+              <td>2 ms</td>
+              <td>---</td>
+              <td>---</td>
+              <td>---</td>
+            </tr>
+            <tr>
               <td>LM</td>
+              <td>3.2 ms</td>
               <td>4 ms</td>
               <td>3-4 ms</td>
               <td>4-6 ms</td>
             </tr>
             <tr>
-              <td>L3 </td>
+              <td>LT</td>
+              <td>2.7 ms</td>
+              <td>---</td>
+              <td>---</td>
+              <td>---</td>
+            </tr>
+            <tr>
+              <td>L3</td>
+              <td>3.5 ms</td>
               <td>4 ms</td>
+              <td>---</td>
+              <td>---</td>
+            </tr>
+            <tr>
+              <td>T3</td>
+              <td>3.0 ms</td>
+              <td>---</td>
+              <td>---</td>
+              <td>---</td>
+            </tr>
+            <tr>
+              <td>TD</td>
+              <td>2.4 ms per move (two moves per command)</td>
+              <td>---</td>
               <td>---</td>
               <td>---</td>
             </tr>
           </tbody>
         </table>
         <p>
-        The times in the table above are measured under conditions where the PC sending the commands is able to sustain the same data rate. In practice, PCs &mdash; especially Windows PCs &mdash; can have occasional brief gaps when sending long strings of USB commands. The incidence of these gaps depend upon the system configuration, CPU speed, load, other USB communication, and additional factors. Best practice is to try and use fewer, longer-duration movement commands (rather than more, shorter-duration commands) whenever possible, to minimize the effects of both EBB CPU time constraints and any USB performance issues on the PC.
+          The <code><a href="#Y">Y</a></code> command (firmware 3.2.0 and above) sends up to 12 moves in one command. Its shortest gap-free move depends on the number of records in each command and on the FIFO size (<code><a href="#CU">CU,4</a></code>). With a small FIFO, the queued moves can finish before the next command has been received and checked, and a larger command takes longer to receive. With a FIFO size of 12 or more and 12 records per command, moves as short as 0.32 ms (about 3,100 moves per second) can be sustained, and 0.36 ms with a FIFO size of 8 or 8 records per command. The following table shows the shortest gap-free move, measured in the same way, with both motors at about 25 kHz:
+        </p>
+
+        <table border="1" cellpadding="2" cellspacing="2"
+            style="margin-left:10%;width:80%;">
+          <tbody>
+            <tr style="font-weight:bold;">
+              <td>FIFO size (<code>CU,4</code>)</td>
+              <td>1 record per command</td>
+              <td>4 records</td>
+              <td>8 records</td>
+              <td>12 records</td>
+            </tr>
+            <tr>
+              <td>1 (default)</td>
+              <td>0.68 ms</td>
+              <td>0.68 ms</td>
+              <td>1.00 ms</td>
+              <td>1.28 ms</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td>0.68 ms</td>
+              <td>0.52 ms</td>
+              <td>0.68 ms</td>
+              <td>0.88 ms</td>
+            </tr>
+            <tr>
+              <td>3</td>
+              <td>0.68 ms</td>
+              <td>0.40 ms</td>
+              <td>0.52 ms</td>
+              <td>0.72 ms</td>
+            </tr>
+            <tr>
+              <td>4</td>
+              <td>0.68 ms</td>
+              <td>0.40 ms</td>
+              <td>0.48 ms</td>
+              <td>0.56 ms</td>
+            </tr>
+            <tr>
+              <td>8</td>
+              <td>0.68 ms</td>
+              <td>0.40 ms</td>
+              <td>0.36 ms</td>
+              <td>0.36 ms</td>
+            </tr>
+            <tr>
+              <td>12 or more</td>
+              <td>0.68 ms</td>
+              <td>0.40 ms</td>
+              <td>0.36 ms</td>
+              <td>0.32 ms</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+        The times in the tables above are measured under conditions where the PC sending the commands is able to sustain the same data rate. In practice, PCs &mdash; especially Windows PCs &mdash; can have occasional brief gaps when sending long strings of USB commands. The incidence of these gaps depend upon the system configuration, CPU speed, load, other USB communication, and additional factors. Best practice is to try and use fewer, longer-duration movement commands (rather than more, shorter-duration commands) whenever possible, to minimize the effects of both EBB CPU time constraints and any USB performance issues on the PC. Where many short moves are needed, sending them as <code><a href="#Y">Y</a></code> commands, with several records in each, gives the shortest sustainable moves (see the table above).
         </p>
         <p />
         <br />
