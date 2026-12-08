@@ -57,6 +57,9 @@
 #define kRX_BUF_SIZE          256u   // In bytes (defines maximum number of bytes in one command)
 #define kRX_COMMAND_BUF_SIZE   64u   // In bytes (maximum number of bytes to pull from USB stack at a time)
 
+#define kCR                   0x0Du
+#define kLF                   0x0Au
+
 #define kREQUIRED           FALSE
 #define kOPTIONAL            TRUE
 

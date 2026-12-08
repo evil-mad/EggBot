@@ -95,14 +95,10 @@
 
 /** D E F I N E S ********************************************************/
 
-#define kUSART_TX_BUF_SIZE    10u               // In bytes
-#define kUSART_RX_BUF_SIZE    10u               // In bytes
 
 #define kISR_FIFO_A_DEPTH     3u
 #define kISR_FIFO_D_DEPTH     3u
 #define kPR4_RELOAD           250u              // For 1ms TMR4 tick
-#define kCR                   0x0Du
-#define kLF                   0x0Au
 
 #define ANALOG_INITATE_MS_BETWEEN_STARTS 5u     // Number of ms between analog converts (all enabled channels)
 
@@ -151,7 +147,7 @@ volatile UINT16 g_StepperDisableTimeoutS;       // Seconds of no motion before m
 volatile UINT16 g_StepperDisableSecondCounter;  // Counts milliseconds up to 1 s for stepper disable timeout
 volatile UINT16 g_StepperDisableCountdownS;     // After motion is done, counts down in seconds from g_StepperDisableTimeoutS to zero
 
-const rom char st_version[] = {"EBBv13_and_above EB Firmware Version 3.1.12"};
+const rom char st_version[] = {"EBBv13_and_above EB Firmware Version 3.2.0"};
 
 #pragma udata ISR_buf = 0x100
 volatile unsigned int ISR_A_FIFO[16];                     // Stores the most recent analog conversions
@@ -170,19 +166,6 @@ unsigned char g_RX_buf[kRX_BUF_SIZE];
 // These variables are in normal storage space
 #pragma udata
 
-// USART Receiving buffer for data coming from the USART
-unsigned char g_USART_RX_buf[kUSART_RX_BUF_SIZE];
-
-// USART Transmit buffer for data going to the USART
-unsigned char g_USART_TX_buf[kUSART_TX_BUF_SIZE];
-
-// These are used for the Fast Parallel Output routines
-unsigned char g_BO_init;
-unsigned char g_BO_strobe_mask;
-unsigned char g_BO_wait_mask;
-unsigned char g_BO_wait_delay;
-unsigned char g_BO_strobe_delay;
-
 // Pointers to USB transmit (back to PC) buffer
 unsigned char g_TX_buf_in;
 unsigned char g_TX_buf_out;
@@ -190,14 +173,6 @@ unsigned char g_TX_buf_out;
 // Pointers to USB receive (from PC) buffer
 unsigned char g_RX_buf_in;
 unsigned char g_RX_buf_out;
-
-// In and out pointers to our USART input buffer
-unsigned char g_USART_RX_buf_in;
-unsigned char g_USART_RX_buf_out;
-
-// In and out pointers to our USART output buffer
-unsigned char g_USART_TX_buf_in;
-unsigned char g_USART_TX_buf_out;
 
 // Normally set to TRUE. Able to set FALSE to not send "OK" message after packet reception
 BOOL g_ack_enable;
@@ -810,12 +785,6 @@ void UserInit(void)
   {
     g_RX_buf[i] = 0;
   }
-    
-  // And the USART TX and RX buffer management
-  g_USART_RX_buf_in = 0;
-  g_USART_RX_buf_out = 0;
-  g_USART_TX_buf_in = 0;
-  g_USART_TX_buf_out = 0;
 
   // Clear out the RC servo output pointer values
   g_RC_primed_ptr = 0;
@@ -975,6 +944,33 @@ void CheckForLimitSwitchReplies(void)
   }
 }
 
+// Variables for the block copy of Y command payloads in ProcessIO(). They
+// are in their own section so that the linker can place them separately:
+// the section with the rest of this file's statics exactly fills its gap.
+#pragma udata y_copy_vars
+static BYTE y_remaining;                  // Bytes of the Y command still to
+                                          //   be copied to g_RX_buf[] (in
+                                          //   kY_STATE_DISCARD: the number
+                                          //   of 0x00 bytes in a row)
+static BYTE y_sum;                        // Sum of the Y command bytes so far
+static unsigned char * y_src;             // Pointers used to copy Y command
+static unsigned char * y_dst;             //   bytes (static, for speed)
+static BYTE y_count;                      // Bytes left to copy
+static BYTE y_byte;                       // The byte being handled (Y states)
+static BYTE y_t[8];                       // One block of copied bytes
+#pragma udata
+
+static BYTE y_receive(BYTE byte_cnt, BYTE rx_bytes);
+
+// Receive states of ProcessIO(), for the binary Y command
+#define kY_STATE_ASCII      0u    // Receiving ASCII commands (not in a Y command)
+#define kY_STATE_HEADER     1u    // Got the Y, next byte is the Y Header
+#define kY_STATE_PAYLOAD    2u    // Copying the rest of a Y command to g_RX_buf[]
+#define kY_STATE_DISCARD    3u    // After a Y error, skipping bytes until the
+                                  //   resync sequence (zeros, then <CR>)
+
+static BYTE y_state = kY_STATE_ASCII;     // Receive state (for Y command)
+
 /******************************************************************************
  * Function:        void ProcessIO(void)
  *
@@ -1002,18 +998,12 @@ void CheckForLimitSwitchReplies(void)
  *****************************************************************************/
 void ProcessIO(void)
 {
-  static BOOL in_cr = FALSE;
-  static BYTE last_fifo_size;
-  static unsigned char button_state = 0;
-  static unsigned int button_ctr = 0;
+  static BOOL in_cr = TRUE;               // TRUE so that a CR or LF before the
+                                          //   first command is ignored
   static BOOL first_byte = TRUE;          // True whenever we are looking for
                                           //   the first byte of the next cmd
-  static BYTE binary_bytes_left = 0;      // When not zero, stores the number
-                                          //   of bytes left to copy over for
-                                          //   this binary command
 
   BYTE i;
-  BOOL done = FALSE;
   unsigned char rx_bytes = 0;
   unsigned char byte_cnt = 0;
   unsigned char tst_char;
@@ -1070,75 +1060,39 @@ void ProcessIO(void)
 
   if (rx_bytes > 0u)
   {
-    for (byte_cnt = 0; byte_cnt < rx_bytes; byte_cnt++)
+    while (byte_cnt < rx_bytes)
     {
+      // Bytes of a Y command are handled by y_receive(), so that an ASCII
+      // byte pays only for this one test, and this loop stays small (which
+      // keeps its branches short).
+      if (kY_STATE_ASCII != y_state)
+      {
+        byte_cnt = y_receive(byte_cnt, rx_bytes);
+        continue;
+      }
+
       tst_char = g_RX_command_buf[byte_cnt];
-#if 0 // For Binary packets
-      if (binary_bytes_left)
-      {
-        g_RX_buf[g_RX_buf_in] = tst_char;
-        g_RX_buf_in++;
-        byte_cnt++;
-        binary_bytes_left--;
-        if (!binary_bytes_left)
-        {
-          if (bittstzero(TestMode)) // TEST_MODE_PARSING_COMMAND_NUM
-          {
-            LATCbits.LATC0 = 1;
-          }
-          parse_Y_packet();
-          if (bittstzero(TestMode)) // TEST_MODE_PARSING_COMMAND_NUM
-          {
-            LATCbits.LATC0 = 0;
-          }
-          g_RX_buf_in = 0;
-          g_RX_buf_out = 0;
-          first_byte = TRUE;
-        }
-      }
-      else if (first_byte)
-      {
-        // Check for binary command. If we see a 'Y' then we know we have a 
-        // binary command, and so we need to copy the right number of bytes
-        // over to the binary command temp storage
-        if (tst_char == 'Y')
-        {
-          first_byte = FALSE;
-          binary_bytes_left = 28;
-          
-          if ((rx_bytes - byte_cnt) >= 28u)
-          {
-            byte_cnt++; // Advance past the "Y"
-            while (binary_bytes_left)
-            {
-              g_RX_buf[g_RX_buf_in] = g_RX_command_buf[byte_cnt];
-              g_RX_buf_in++;
-              byte_cnt++;
-              binary_bytes_left--;
-            }
-            if (bittstzero(TestMode)) // TEST_MODE_PARSING_COMMAND_NUM
-            {
-              LATCbits.LATC0 = 1;
-            }
-            parse_Y_packet();
-            if (bittstzero(TestMode)) // TEST_MODE_PARSING_COMMAND_NUM
-            {
-              LATCbits.LATC0 = 0;
-            }
-            g_RX_buf_in = 0;
-            g_RX_buf_out = 0;
-            first_byte = TRUE;
-          }
-        }
-      }
-#endif
-      
+
       if (bittst(TestMode, TEST_MODE_USART_COMMAND_NUM))
       {
         Write1USART(tst_char);
       }
-      
-      if (!binary_bytes_left)
+
+      // (tst_char | 0x20) is 'y' only for 'Y' or 'y'. This form also keeps
+      // the compiler from sharing the code of the comparisons with tst_char
+      // below as subroutines, which made every ASCII byte slower.
+      if (first_byte && ((tst_char | 0x20) == 'y'))
+      {
+        // Start of a binary Y command (Y or y). Note that
+        // first_byte and in_cr are TRUE here, and stay TRUE through the Y
+        // command, so that after it we look for a new command, and ignore
+        // a CR or LF.
+        y_state = kY_STATE_HEADER;
+        y_sum = tst_char;
+        gCommand_Char1 = 'Y';
+        gCommand_Char2 = 0;
+      }
+      else
       {
         // Receive buffer overrun (#257): the rest of an over-long line is
         // discarded. At its line ending, report !3 and end the line as for
@@ -1163,6 +1117,27 @@ void ProcessIO(void)
             CheckForAndPrintErrors();
             CheckForLimitSwitchReplies();
             check_and_send_TX_data();
+          }
+        }
+        // A printable character, the most common case, is checked for
+        // first: CR, LF and backspace are all below 32, so one comparison
+        // decides it.
+        else if (tst_char >= 32u)
+        {
+          // A character that would leave no room for the line ending's CR
+          // means the command is longer than 256 bytes: an overrun (#257).
+          // (Set directly, so that no earlier error can mask this state.)
+          if ((kRX_BUF_SIZE - 1u) == g_RX_buf_in)
+          {
+            error_byte = kERROR_RX_BUFFER_OVERRUN;
+          }
+          else
+          {
+            // Only add a byte if it is not a CR or LF
+            g_RX_buf[g_RX_buf_in] = tst_char;
+            in_cr = FALSE;
+            first_byte = FALSE;
+            g_RX_buf_in++;
           }
         }
         // Check to see if we are in a CR/LF situation
@@ -1211,36 +1186,202 @@ void ProcessIO(void)
           g_RX_buf[g_RX_buf_in] = 0x00;
           ebb_print((far rom char *)" \b");
         }
-        else if (
-          tst_char != kCR
-          &&
-          tst_char != kLF
-          &&
-          tst_char >= 32u
-        )
-        {
-          // A character that would leave no room for the line ending's CR
-          // means the command is longer than 256 bytes: an overrun (#257).
-          // (Set directly, so that no earlier error can mask this state.)
-          if ((kRX_BUF_SIZE - 1u) == g_RX_buf_in)
-          {
-            error_byte = kERROR_RX_BUFFER_OVERRUN;
-          }
-          else
-          {
-            // Only add a byte if it is not a CR or LF
-            g_RX_buf[g_RX_buf_in] = tst_char;
-            in_cr = FALSE;
-            first_byte = FALSE;
-            g_RX_buf_in++;
-          }
-        }
       }
+      // (Incremented here at the end, so that the branches above to
+      // the end of the loop are short.)
+      byte_cnt++;
     }
   }
 
   // Go send any data that needs sending to PC
   check_and_send_TX_data();
+}
+
+/******************************************************************************
+ * Function:        BYTE y_receive(BYTE byte_cnt, BYTE rx_bytes)
+ *
+ * Overview:        Handles the bytes of a Y command in g_RX_command_buf[],
+ *                  from byte_cnt on, while the receive state is not ASCII
+ *                  (see ProcessIO()). Returns the index of the next byte.
+ *                  The Y code uses its own variable for the byte (y_byte, not
+ *                  ProcessIO()'s tst_char), so that the compiler does not
+ *                  share code between it and ProcessIO()'s ASCII code, which
+ *                  would make that code slower.
+ *****************************************************************************/
+static BYTE y_receive(BYTE byte_cnt, BYTE rx_bytes)
+{
+  BYTE i;
+
+  while ((byte_cnt < rx_bytes) && (kY_STATE_ASCII != y_state))
+  {
+    // The Y command is binary: after its Header byte is checked, the rest
+    // of the command (records, Checksum and <CR>) is copied directly into
+    // g_RX_buf[], as many bytes at a time as we have, without the ASCII
+    // processing in ProcessIO().
+    if (kY_STATE_PAYLOAD == y_state)
+    {
+      i = rx_bytes - byte_cnt;
+      if (i > y_remaining)
+      {
+        i = y_remaining;
+      }
+      y_remaining -= i;
+      y_src = &g_RX_command_buf[byte_cnt];
+      y_dst = &g_RX_buf[g_RX_buf_in];
+      byte_cnt += i;
+      g_RX_buf_in += i;
+      // Copy in blocks of 8 bytes. FSR0 is set once per block and the bytes
+      // are moved with POSTINC0, so each byte takes one instruction each
+      // way. (Through C pointers, the compiler reloads FSR0 from the
+      // pointer for every byte.) Nothing between setting FSR0 and the last
+      // POSTINC0 may use a pointer, an array indexed by a variable, or a
+      // function call, since the compiler uses FSR0 for those; check the
+      // listing after changing this. Both ISRs save and restore FSR0.
+      y_count = i;
+      while (y_count >= 8u)
+      {
+        FSR0 = (unsigned)y_src;
+        y_t[0] = POSTINC0;
+        y_t[1] = POSTINC0;
+        y_t[2] = POSTINC0;
+        y_t[3] = POSTINC0;
+        y_t[4] = POSTINC0;
+        y_t[5] = POSTINC0;
+        y_t[6] = POSTINC0;
+        y_t[7] = POSTINC0;
+        FSR0 = (unsigned)y_dst;
+        POSTINC0 = y_t[0];
+        POSTINC0 = y_t[1];
+        POSTINC0 = y_t[2];
+        POSTINC0 = y_t[3];
+        POSTINC0 = y_t[4];
+        POSTINC0 = y_t[5];
+        POSTINC0 = y_t[6];
+        POSTINC0 = y_t[7];
+        // Add the block to the checksum (after the block, so that the
+        // compiler does not turn a per-byte add into a subroutine call)
+        y_sum += y_t[0] + y_t[1] + y_t[2] + y_t[3]
+          + y_t[4] + y_t[5] + y_t[6] + y_t[7];
+        y_src += 8;
+        y_dst += 8;
+        y_count -= 8;
+      }
+      while (y_count)
+      {
+        y_sum += (*y_dst++ = *y_src++);
+        y_count--;
+      }
+      y_byte = *(y_dst - 1);
+
+      if (0u == y_remaining)
+      {
+        // The last byte copied (y_byte) is the one that must be a <CR>.
+        // It is not part of the checksum.
+        if (bittstzero(TestMode)) // TEST_MODE_PARSING_COMMAND_NUM
+        {
+          LATCbits.LATC0 = 1;
+        }
+        if (parse_Y_packet(y_sum - y_byte))
+        {
+          y_state = kY_STATE_ASCII;
+        }
+        else
+        {
+          // After any error, skip everything until the resync sequence.
+          // The 0x00 bytes at the end of the command count toward it, so
+          // that 242 bytes of 0x00 and a <CR> resync from any state.
+          y_state = kY_STATE_DISCARD;
+          y_remaining = 0;
+          while (
+            (y_remaining < Y_RESYNC_ZEROS)
+            &&
+            (0u == g_RX_buf[g_RX_buf_in - 1u - y_remaining])
+          )
+          {
+            y_remaining++;
+          }
+        }
+        if (bittstzero(TestMode)) // TEST_MODE_PARSING_COMMAND_NUM
+        {
+          LATCbits.LATC0 = 0;
+        }
+        g_RX_buf_in = 0;
+        g_RX_buf_out = 0;
+
+        CheckForAndPrintErrors();
+        CheckForLimitSwitchReplies();
+        check_and_send_TX_data();
+      }
+      continue;
+    }
+
+    // (Indexed through the static y_count, so that the compiler does not
+    // share this code with ProcessIO()'s tst_char = ... .)
+    y_count = byte_cnt;
+    y_byte = g_RX_command_buf[y_count];
+    byte_cnt++;
+
+    if (kY_STATE_HEADER == y_state)
+    {
+      i = y_byte & Y_HEADER_N_MASK;
+      if (
+        ((y_byte & Y_HEADER_FIXED_MASK) == Y_HEADER_FIXED_BITS)
+        &&
+        (i != 0u)
+        &&
+        (i <= Y_MAX_RECORDS)
+      )
+      {
+        g_RX_buf[0] = y_byte;
+        g_RX_buf_in = 1;
+        y_sum += y_byte;
+        y_remaining = (i * Y_RECORD_SIZE) + 2u;  // Records, Checksum, <CR>
+        y_state = kY_STATE_PAYLOAD;
+      }
+      else
+      {
+        print_command(FALSE, FALSE);
+        ErrorSet(kERROR_PARAMETER_OUTSIDE_LIMIT);
+        // Skip everything until the resync sequence. If the Header byte
+        // is itself a <CR>, that <CR> ends the command instead.
+        if (kCR == y_byte)
+        {
+          y_state = kY_STATE_ASCII;
+        }
+        else
+        {
+          y_state = kY_STATE_DISCARD;
+          y_remaining = 0;
+        }
+
+        CheckForAndPrintErrors();
+        CheckForLimitSwitchReplies();
+        check_and_send_TX_data();
+      }
+      continue;
+    }
+
+    // kY_STATE_DISCARD
+    // The resync sequence: at least Y_RESYNC_ZEROS bytes of 0x00 in a
+    // row, then a <CR>
+    if (0u == y_byte)
+    {
+      if (y_remaining < Y_RESYNC_ZEROS)
+      {
+        y_remaining++;
+      }
+    }
+    else if ((kCR == y_byte) && (y_remaining >= Y_RESYNC_ZEROS))
+    {
+      y_state = kY_STATE_ASCII;
+    }
+    else
+    {
+      y_remaining = 0;
+    }
+    continue;
+  }
+  return byte_cnt;
 }
 
 // This is our replacement for the standard putc routine

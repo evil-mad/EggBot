@@ -102,6 +102,33 @@
 // maximum 2048 bytes, even if we're not using all of it)
 #define COMMAND_FIFO_SIZE_BYTES 0x800
 
+// Y command (Batched Binary Low-level Moves) Header byte and record size
+#define Y_HEADER_FIXED_MASK   0xE0u   // Bit 7 must be 1, bits 6-5 must be 0
+#define Y_HEADER_FIXED_BITS   0x80u
+#define Y_HEADER_CLEAR_BIT    0x10u   // Clear accumulators before first record
+#define Y_HEADER_N_MASK       0x0Fu   // Number of records
+#define Y_MAX_RECORDS         12u
+#define Y_RECORD_SIZE         20u     // Bytes per record
+#define Y_RESYNC_ZEROS        32u     // 0x00 bytes (then <CR>) that end the
+                                      //   skipping after a Y error
+
+// One record of a Y command, as received: little-endian, with the 3 byte
+// fields signed 24 bit. The records follow the Header in g_RX_buf[].
+typedef union
+{
+  struct
+  {
+    UINT8 Intervals[2];
+    UINT8 Rate1[3];
+    UINT8 Accel1[3];
+    UINT8 Jerk1[3];
+    UINT8 Rate2[3];
+    UINT8 Accel2[3];
+    UINT8 Jerk2[3];
+  } f;
+  UINT8 bytes[Y_RECORD_SIZE];
+} YRecordType;
+
 
 typedef enum
 {
@@ -402,7 +429,7 @@ void parse_L3_packet(void);
 void parse_CM_packet(void);
 void parse_TR_packet(void);
 void parse_TD_packet(void);
-void parse_Y_packet(void);
+BOOL parse_Y_packet(UINT8 sum);
 void EBB_Init(void);
 void process_SP(PenStateType NewState, UINT16 CommandDuration);
 UINT8 process_QM(void);

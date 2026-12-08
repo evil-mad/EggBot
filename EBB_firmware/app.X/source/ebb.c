@@ -397,7 +397,6 @@ MoveCommandType CurrentCommand;
 
 unsigned int DemoModeActive;
 SolenoidStateType SolenoidState;
-static unsigned int SolenoidDelay;
 
 // track the latest state of the pen
 PenStateType PenState;
@@ -507,6 +506,33 @@ parse_XM_packet()
 #pragma udata
 
 static MoveCommandType gMoveTemp;     // Commands fill this then copy to FIFO
+static YRecordType gYRecord;          // Y command record being unpacked
+
+// Byte n (0 = least significant) of a multi-byte variable.
+// (Accel[] and Jerk[] in MoveCommandType are INT32, so the Y command uses
+// this to write their bytes. It could be made a little more elegant by
+// promoting Accel[] and Jerk[] to s32b4_t, like Rate[], and using .bytes.)
+#define BYTE_N(x, n)    (((UINT8 *)&(x))[n])
+
+// Unpack one axis of the Y command record in gYRecord into gMoveTemp:
+// Rate = AdjRate << 8, Accel = AdjAccel << 4, Jerk = Jerk, each sign
+// extended from 24 to 32 bits. (The low byte of Rate is always 0, and is
+// set once per command.)
+#define Y_UNPACK_AXIS(axis, rate, accel, jerk)                                \
+{                                                                             \
+  gMoveTemp.m.sm.Rate[axis].bytes.b2 = (rate)[0];                             \
+  gMoveTemp.m.sm.Rate[axis].bytes.b3 = (rate)[1];                             \
+  gMoveTemp.m.sm.Rate[axis].bytes.b4 = (rate)[2];                             \
+  BYTE_N(gMoveTemp.m.sm.Accel[axis], 0) = (accel)[0] << 4;                    \
+  BYTE_N(gMoveTemp.m.sm.Accel[axis], 1) = ((accel)[1] << 4) | ((accel)[0] >> 4); \
+  BYTE_N(gMoveTemp.m.sm.Accel[axis], 2) = ((accel)[2] << 4) | ((accel)[1] >> 4); \
+  BYTE_N(gMoveTemp.m.sm.Accel[axis], 3) = ((accel)[2] & 0x80u) ?              \
+    (((accel)[2] >> 4) | 0xF0u) : ((accel)[2] >> 4);                          \
+  BYTE_N(gMoveTemp.m.sm.Jerk[axis], 0) = (jerk)[0];                           \
+  BYTE_N(gMoveTemp.m.sm.Jerk[axis], 1) = (jerk)[1];                           \
+  BYTE_N(gMoveTemp.m.sm.Jerk[axis], 2) = (jerk)[2];                           \
+  BYTE_N(gMoveTemp.m.sm.Jerk[axis], 3) = ((jerk)[2] & 0x80u) ? 0xFFu : 0x00u; \
+}
 
 // Storage for the 32 bytes of "SL" command values
 static UINT8   gSL_Storage[32];
@@ -519,6 +545,8 @@ static void clear_parmaeter_globals(void);
 static void process_simple_rate_move_fp(void);
 static void auto_enable_motors(void);
 static void set_timed_axis_flags(void);
+static void print_move_debug(void);
+static BOOL y_negative_start(INT32 rate, INT32 accel, INT32 jerk);
 
 
 extern void FIFO_COPY(void);
@@ -2618,25 +2646,7 @@ void process_low_level_move(BOOL TimedMove, ExtractReturnType ClearRet)
   if(bittst(TestMode, TEST_MODE_DEBUG_COMMAND_NUM))
   {
     // Print the final values used by the ISR for this move
-    ebb_print((far rom char *)"R1=");
-    ebb_print_int(gMoveTemp.m.sm.Rate[0].value);
-    ebb_print((far rom char *)" S1=");
-    ebb_print_uint(gMoveTemp.m.sm.Steps[0]);
-    ebb_print((far rom char *)" A1=");
-    ebb_print_int(gMoveTemp.m.sm.Accel[0]);
-    ebb_print((far rom char *)" J1=");
-    ebb_print_int(gMoveTemp.m.sm.Jerk[0]);
-    ebb_print((far rom char *)" R2=");
-    ebb_print_int(gMoveTemp.m.sm.Rate[1].value);
-    ebb_print((far rom char *)" S2=");
-    ebb_print_uint(gMoveTemp.m.sm.Steps[1]);
-    ebb_print((far rom char *)" A2=");
-    ebb_print_int(gMoveTemp.m.sm.Accel[1]);
-    ebb_print((far rom char *)" J2=");
-    ebb_print_int(gMoveTemp.m.sm.Jerk[1]);
-    ebb_print((far rom char *)" SE=");
-    ebb_print_int(gMoveTemp.m.sm.SEState);
-    print_line_ending(kLE_REV);
+    print_move_debug();
   }
 
   if (!bittst(TestMode, TEST_MODE_DEBUG_BLOCK_FIFO_NUM))
@@ -4879,6 +4889,31 @@ static void auto_enable_motors(void)
   }
 }
 
+// Print the values that the ISR will use for the move in gMoveTemp (for
+// the CU,255 command parsing debug mode)
+static void print_move_debug(void)
+{
+  ebb_print((far rom char *)"R1=");
+  ebb_print_int(gMoveTemp.m.sm.Rate[0].value);
+  ebb_print((far rom char *)" S1=");
+  ebb_print_uint(gMoveTemp.m.sm.Steps[0]);
+  ebb_print((far rom char *)" A1=");
+  ebb_print_int(gMoveTemp.m.sm.Accel[0]);
+  ebb_print((far rom char *)" J1=");
+  ebb_print_int(gMoveTemp.m.sm.Jerk[0]);
+  ebb_print((far rom char *)" R2=");
+  ebb_print_int(gMoveTemp.m.sm.Rate[1].value);
+  ebb_print((far rom char *)" S2=");
+  ebb_print_uint(gMoveTemp.m.sm.Steps[1]);
+  ebb_print((far rom char *)" A2=");
+  ebb_print_int(gMoveTemp.m.sm.Accel[1]);
+  ebb_print((far rom char *)" J2=");
+  ebb_print_int(gMoveTemp.m.sm.Jerk[1]);
+  ebb_print((far rom char *)" SE=");
+  ebb_print_int(gMoveTemp.m.sm.SEState);
+  print_line_ending(kLE_REV);
+}
+
 // Perform the actual clearing of the step counters (used from several places)
 void clear_StepCounters(void)
 {
@@ -4917,77 +4952,196 @@ void parse_CS_packet(void)
   print_line_ending(kLE_OK_NORM);
 }
 
-void parse_Y_packet(void)
+// Y command: Batched Binary Low-level Moves
+// Usage: [<CR>]Y<Header><Record_1>...<Record_N><Checksum><CR>
+// (See docs/ebb.html for the full description.)
+//
+// Everything after the Y is binary. ProcessIO() checks the Header, copies
+// the rest of the command into g_RX_buf[], and then calls this function with
+// <sum>, the 8 bit sum of all bytes from the Y through the Checksum (zero
+// when the Checksum is correct). In g_RX_buf[]:
+//   [0]              Header: bit 4 = Clear, bits 3-0 = N (1 to 12 records)
+//   [1 + 20*k]       Record k+1, 20 bytes
+//   [1 + 20*N]       Checksum
+//   [2 + 20*N]       The byte that must be a <CR>
+//
+// Each record is one T3 move, little-endian, with 24 bit signed fields:
+//   Intervals(2) AdjRate1(3) AdjAccel1(3) Jerk1(3) AdjRate2(3) AdjAccel2(3) Jerk2(3)
+// The PC sends the rate and acceleration already pre-adjusted, as T3 would
+// compute them before queuing its move. The move uses Rate = AdjRate * 256,
+// Accel = AdjAccel * 16 and Jerk = Jerk, so unpacking needs only byte moves,
+// shifts and sign extension (no multiplies or divides).
+//
+// Errors are checked before anything is queued, so that if there is any
+// error none of the records are queued. One reply is sent for the command.
+// Returns FALSE if there was an error (ProcessIO() then skips everything
+// until the resync sequence).
+BOOL parse_Y_packet(UINT8 sum)
 {
-  UINT32 tmp;
-  
-  // We should now have 
-  // AAAABBBBCCCCDDDDEEEEFFFFGGGG
-  // in g_RX_buf[] starting at g_RX_buf_out
-  //
-  // T3 command
-  // T3,Intervals,Rate1,Accel1,Jerk1,Rate2,Accel2,Jerk2[,Clear]
-  // Intervals = unsigned 32 bit
-  // Rate = signed 32
-  // Accel = signed 32 bit
-  // Jerk = signed 32 bit
-  // Clear = 2 bits
-  // 
-  // A = Intervals
-  // B = Rate1
-  // C = Accel1
-  // D = Jerk1
-  // E = Rate2
-  // F = Accel2
-  // G = Jerk2
-  // For the Clear parameter, Y command should assume NEVER clear accumulators.
-  // YAAAABBBBCCCCDDDDEEEEFFFFGGGG
-  // 1 bytes command
-  // 28 bytes data
-  // No carriage return
+  YRecordType * p;    // Walks through the records in g_RX_buf[]
+  YRecordType * end;  // Points to the Checksum (just after the last record)
+  UINT8 clear;        // Non-zero if accumulators are to be cleared
 
-  // For now, just print out all of the parameters to the debug UART
-  tmp = g_RX_buf[0];
-  tmp = (tmp << 8) | g_RX_buf[1];
-  tmp = (tmp << 8) | g_RX_buf[2];
-  tmp = (tmp << 8) | g_RX_buf[3];
-  HexPrint(tmp);
+  p = (YRecordType *)&g_RX_buf[1];
+  end = p + (g_RX_buf[0] & Y_HEADER_N_MASK);
 
-  tmp = g_RX_buf[4];
-  tmp = (tmp << 8) | g_RX_buf[5];
-  tmp = (tmp << 8) | g_RX_buf[6];
-  tmp = (tmp << 8) | g_RX_buf[7];
-  HexPrint(tmp);
-  
-  tmp = g_RX_buf[8];
-  tmp = (tmp << 8) | g_RX_buf[9];
-  tmp = (tmp << 8) | g_RX_buf[10];
-  tmp = (tmp << 8) | g_RX_buf[11];
-  HexPrint(tmp);
-  
-  tmp = g_RX_buf[12];
-  tmp = (tmp << 8) | g_RX_buf[13];
-  tmp = (tmp << 8) | g_RX_buf[14];
-  tmp = (tmp << 8) | g_RX_buf[15];
-  HexPrint(tmp);
-  
-  tmp = g_RX_buf[16];
-  tmp = (tmp << 8) | g_RX_buf[17];
-  tmp = (tmp << 8) | g_RX_buf[18];
-  tmp = (tmp << 8) | g_RX_buf[19];
-  HexPrint(tmp);
-  
-  tmp = g_RX_buf[20];
-  tmp = (tmp << 8) | g_RX_buf[21];
-  tmp = (tmp << 8) | g_RX_buf[22];
-  tmp = (tmp << 8) | g_RX_buf[23];
-  HexPrint(tmp);
-  
-  tmp = g_RX_buf[24];
-  tmp = (tmp << 8) | g_RX_buf[25];
-  tmp = (tmp << 8) | g_RX_buf[26];
-  tmp = (tmp << 8) | g_RX_buf[27];
-  HexPrint(tmp);
-  
-  
+  // The byte after the Checksum must be the <CR>. If not, the command was
+  // not the length given by its Header.
+  if (end->bytes[1] != kCR)
+  {
+    print_command(FALSE, FALSE);
+    ErrorSet(kERROR_PARAMETER_OUTSIDE_LIMIT);
+    return FALSE;
+  }
+
+  if (sum != 0u)
+  {
+    print_command(FALSE, TRUE);
+    ebb_print((far rom char *)"!9 Err: Checksum incorrect, expected ");
+    ebb_print_uint((UINT8)(end->bytes[0] - sum));
+    ErrorSet(kERROR_PRINTED_ERROR);
+    return FALSE;
+  }
+
+  print_command(FALSE, FALSE);
+
+  if (gLimitChecks)
+  {
+    // Eliminate moves of zero duration (Intervals = 0)
+    for (; p != end; p++)
+    {
+      if ((p->f.Intervals[0] | p->f.Intervals[1]) == 0u)
+      {
+        ErrorSet(kERROR_PARAMETER_OUTSIDE_LIMIT);
+        return FALSE;
+      }
+    }
+  }
+
+  // If we have a triggered limit switch, then ignore the moves (but still
+  // acknowledge the command)
+  if (!bittstzero(gLimitSwitchTriggered))
+  {
+    if (gAutomaticMotorEnable == TRUE)
+    {
+      auto_enable_motors();
+    }
+
+    clear = g_RX_buf[0] & Y_HEADER_CLEAR_BIT;
+
+    // Fields that are the same for every record. (Copying gMoveTemp to the
+    // FIFO does not change it.)
+    gMoveTemp.Command = COMMAND_LT_MOVE;
+    gMoveTemp.m.sm.DirBits = 0;         // The ISR uses the sign of Rate
+    gMoveTemp.m.sm.DelayCounter = 0;
+    gMoveTemp.m.sm.Rate[0].bytes.b1 = 0;
+    gMoveTemp.m.sm.Rate[1].bytes.b1 = 0;
+    BYTE_N(gMoveTemp.m.sm.Steps[0], 2) = 0;
+    BYTE_N(gMoveTemp.m.sm.Steps[0], 3) = 0;
+    gMoveTemp.m.sm.Steps[1] = 0;
+
+    for (p = (YRecordType *)&g_RX_buf[1]; p != end; p++)
+    {
+      // Copy the record in one struct assignment, so that the unpacking
+      // below uses fixed addresses
+      gYRecord = *p;
+      gMoveTemp.m.sm.SEState = 0;
+
+      // Intervals (unsigned 16 bit)
+      BYTE_N(gMoveTemp.m.sm.Steps[0], 0) = gYRecord.f.Intervals[0];
+      BYTE_N(gMoveTemp.m.sm.Steps[0], 1) = gYRecord.f.Intervals[1];
+
+      Y_UNPACK_AXIS(0, gYRecord.f.Rate1, gYRecord.f.Accel1, gYRecord.f.Jerk1);
+      Y_UNPACK_AXIS(1, gYRecord.f.Rate2, gYRecord.f.Accel2, gYRecord.f.Jerk2);
+      // Which axes this move steps, for QM and QG (#252)
+      set_timed_axis_flags();
+
+      // The Clear bit applies to the first record only. Clear (or negate)
+      // each accumulator exactly as T3 does with Clear = 3. T3 makes this
+      // decision with its (not pre-adjusted) Accel, which is Accel + Jerk.
+      if (clear)
+      {
+        clear = 0;
+        if (
+          y_negative_start(
+            gMoveTemp.m.sm.Rate[0].value,
+            gMoveTemp.m.sm.Accel[0] + gMoveTemp.m.sm.Jerk[0],
+            gMoveTemp.m.sm.Jerk[0]
+          )
+        )
+        {
+          gMoveTemp.m.sm.SEState |= SESTATE_NEGATE_ACC1_BIT;
+        }
+        else
+        {
+          gMoveTemp.m.sm.SEState |= SESTATE_CLEAR_ACC1_BIT;
+        }
+        if (
+          y_negative_start(
+            gMoveTemp.m.sm.Rate[1].value,
+            gMoveTemp.m.sm.Accel[1] + gMoveTemp.m.sm.Jerk[1],
+            gMoveTemp.m.sm.Jerk[1]
+          )
+        )
+        {
+          gMoveTemp.m.sm.SEState |= SESTATE_NEGATE_ACC2_BIT;
+        }
+        else
+        {
+          gMoveTemp.m.sm.SEState |= SESTATE_CLEAR_ACC2_BIT;
+        }
+      }
+
+      if (bittst(TestMode, TEST_MODE_DEBUG_COMMAND_NUM))
+      {
+        print_move_debug();
+      }
+
+      if (!bittst(TestMode, TEST_MODE_DEBUG_BLOCK_FIFO_NUM))
+      {
+        // Spin here until there's space in the FIFO
+        while(gFIFOLength >= gCurrentFIFOLength)
+          ;
+
+        // The limit switch may have triggered while we waited (the ISR
+        // empties the FIFO when it does), so check again.
+        if (!bittstzero(gLimitSwitchTriggered))
+        {
+          // Now, quick copy over the computed command data to the command FIFO
+          FIFOPtr[gFIFOIn] = gMoveTemp;
+          gFIFOIn++;
+          if (gFIFOIn >= gCurrentFIFOLength)
+          {
+            gFIFOIn = 0;
+          }
+          gFIFOLength++;
+        }
+      }
+    }
+  }
+
+  print_line_ending(kLE_OK_NORM);
+  return TRUE;
+}
+
+// For a move that starts with a cleared accumulator: decide if the
+// accumulator must start at 2^31-1 (moving in the negative direction)
+// rather than at 0. This is the same test as in process_low_level_move(),
+// given the pre-adjusted rate, the (not pre-adjusted) acceleration, and
+// the jerk.
+static BOOL y_negative_start(INT32 rate, INT32 accel, INT32 jerk)
+{
+  INT32 temp;
+
+  temp = rate + accel;
+  if (temp != 0)
+  {
+    return (temp < 0);
+  }
+  temp = accel + jerk;
+  if (temp != 0)
+  {
+    return (temp < 0);
+  }
+  return (jerk < 0);
 }
