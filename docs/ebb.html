@@ -167,6 +167,7 @@
             <li><code><a href="#ND">ND</a></code> &mdash; Node count Decrement. <i>Migrate to:</i> <code><a href="#SL">SL</a></code></li>
             <li><code><a href="#NI">NI</a></code> &mdash; Node count Increment. <i>Migrate to:</i> <code><a href="#SL">SL</a></code></li>
             <li><code><a href="#QN">QN</a></code> &mdash; Query Node count. <i>Migrate to:</i> <code><a href="#QL">QL</a></code></li>
+            <li><code><a href="#SN">SN</a></code> &mdash; Set Node count (as of v3.1.11). <i>Migrate to:</i> <code><a href="#SL">SL</a></code></li>
             <li><code><a href="#I">I</a></code> &mdash; Input (digital).  <i>Migrate to:</i> <code><a href="#PI">PI</a></code></li>
             <li><code><a href="#O">O</a></code> &mdash; Output (digital). <i>Migrate to:</i> <code><a href="#PO">PO</a></code></li>
           </ul>
@@ -2619,6 +2620,7 @@
           </li>
           <li><span style="font-weight: bold;">Example:</span> <code>SN,123456789\r</code> Set node counter to 123456789.</li>                    
           <li><span style="font-weight: bold;">Version History:</span>  Added in v1.9.5</li>
+          <li><span style="font-weight: bold;">Deprecation notice:</span> <code>SN</code> is deprecated as of EBB firmware v3.1.11 and will be removed in a future firmware version. It is recommended to use <a href="#SL">SL</a>/<a href="#QL">QL</a> instead.</li>
         </ul>
 
         <hr class="short" />
