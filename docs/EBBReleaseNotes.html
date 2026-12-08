@@ -519,6 +519,84 @@
            </ul>
         </p>
 
+        <h4>3.1.11 &mdash; (date at release)</h4>
+        <p>
+          <ul>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/pull/276">Pull Request #276</a> Bug fixes from a check of every documented command against the firmware. Changes that host software may notice are listed first.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/251">Issue #251</a> <code>EM</code> with <i>Enable2</i> omitted (e.g. <code>EM,2</code>) works again, as in firmware before 2.8.1. Software that sends it, such as WaterColorBot's cncserver and RoboPaint RT, now gets the 1/8 step mode it asks for, so motion is twice the size seen with firmware 2.8.1&ndash;3.1.7.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/264">Issue #264</a> A command that reports an error no longer acts first, and no longer also replies OK. This includes SM and XM rate errors, HM, ST, TR and SN parse errors, and non-numeric parameters (e.g. <code>SL,abc</code>), which used to act as 0.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/254">Issue #254</a> PI, MR and QU errors have the same form as other commands: <code>!n Err: &hellip;</code> in legacy mode and <code>PI,!n Err: &hellip;</code> in future mode. QL and ES no longer print a double comma before future-mode errors.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/265">Issue #265</a> <code>!0</code> rate errors end with the documented line ending.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/263">Issue #263</a> A checksum above 255 gives a single <code>!9</code> error.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/257">Issue #257</a> A command longer than 256 bytes reports <code>!3</code>, and nothing from it runs.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/250">Issue #250</a> HM reports a 32-bit distance overflow (<code>!6</code>) instead of moving the wrong way.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/268">Issue #268</a> SM and XM reject step rates of 50,000 steps/s and above.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/272">Issue #272</a> SM and XM rate errors no longer enable the motors.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/274">Issue #274</a> SM, XM, HM and TR accept a step count of -2147483648.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/259">Issue #259</a> TR's <i>AxisSteps2</i> is optional.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/253">Issue #253</a> Queued servo, SE and delay commands are no longer skipped by a stray step.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/252">Issue #252</a> QM and QG report the motors of the command now executing.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/270">Issue #270</a> <code>CU,4</code> rejects FIFO sizes below 1.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/260">Issue #260</a> Queued TP commands alternate.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/261">Issue #261</a> A queued SE uses all ten bits of its <i>Power</i>.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/269">Issue #269</a> R turns the engraver off.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/266">Issue #266</a> QU replies end with one line ending in future mode.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/273">Issue #273</a> CK's future-mode reply ends after <i>Param8</i>.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/258">Issue #258</a> CK parses its parameters as documented and prints only the documented lines.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/256">Issue #256</a> ST truncates names longer than 16 characters, and does not change the nickname on an error.
+            </li>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/issues/267">Issue #267</a> Limit Switch Replies are sent when the stop happens, not after the next command.
+            </li>
+            <li>
+              <code>SN</code> is deprecated; use <code>SL</code>/<code>QL</code>.
+            </li>
+           </ul>
+        </p>
+
         <p/>
         <hr/>
         <p/>
