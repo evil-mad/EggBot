@@ -651,7 +651,7 @@
                     If the Limit Switch Mask is nonzero, the PortB pin states will be checked every 40 &mu;s. For any bit in the mask which is set, if that pin's state matches the corresponding bit state in the Limit Switch Target, then a Limit Switch Stop will be executed immediately.
                   </p>
                   <p>
-                    A Limit Switch Stop terminates any currently executing motion command and deletes any motion command in the motion FIFO. New stepper motion commands will be ignored until the condition is cleared. To clear the Limit Switch Stop condition, set the Limit Switch Mask value to zero with <code>CU,51,0</code>. The Limit Switch Stop condition can also be cleared by executing any <a href="#EM">EM</a> command or by resetting (e.g., rebooting) the EBB.
+                    A Limit Switch Stop terminates any currently executing motion command and deletes any motion command in the motion FIFO. New stepper motion commands will be ignored until the condition is cleared. To clear the Limit Switch Stop condition, set the Limit Switch Mask value to zero with <code>CU,51,0</code>. The Limit Switch Stop condition can also be cleared by resetting (e.g., rebooting) the EBB, or by executing any <a href="#EM">EM</a> command once the inputs no longer match the Limit Switch Target. While they still match, an EM command does not clear it. <code>CU,51,0</code> always clears it.
                   </p>
                   <p>
                     If Limit Switch Replies are enabled (<code>CU,53,1</code>) then a Limit Switch Stop will also cause the sending of a packet from the EBB. (See the Limit Switch Replies setting below.)
@@ -729,7 +729,7 @@
                     <span style="font-weight: bold;">Example 1:</span> If you want to send the command <code>SM,1000,1000,1000</code> with a checksum, you would send <code>SM,1000,1000,1000,153</code>. The 153 on the end is the checksum of all of the bytes up to but not including the comma before the checksum.
                   </p>
                   <p>
-                    <span style="font-weight: bold;">Example 2:</span> If you want to send the command <code>CU,54,0</code> (to turn off checksums) with a checksum but you don't know what the checksum should be, you could send an invalid checksum like <code>CU,54,0,0</code>. This will result in the response <code>!8 Err: Checksum incorrect, expected 119</code>. So you would know that the proper checksum value for this command is 119 and could send <code>CU,4,0,119</code>.
+                    <span style="font-weight: bold;">Example 2:</span> If you want to send the command <code>CU,54,0</code> (to turn off checksums) with a checksum but you don't know what the checksum should be, you could send an invalid checksum like <code>CU,54,0,0</code>. This will result in the response <code>!8 Err: Checksum incorrect, expected 119</code>. So you would know that the proper checksum value for this command is 119 and could send <code>CU,54,0,119</code>.
                   </p>
                   <p>
                     This parameter is new for <code>CU</code> in EBB firmware v3.0.
@@ -747,7 +747,7 @@
                 <li>
                   <i>Param_Number</i> = 61 : <b>Set new Stepper Disable Timeout value</b>
                   <p>
-                    This command will set the <i>Stepper_Disable_Timeout</i>. The <i>Param_Value</i> needs to be a decimal number between 0 and 65534 and is in units of seconds. At boot the <i>Stepper_Disable_Timeout</i> is zero, which disables this feature. Any time <i>Stepper_Disable_Timeout</i> is not zero the feature is enabled.
+                    This command will set the <i>Stepper_Disable_Timeout</i>. The <i>Param_Value</i> needs to be a decimal number in the range of 0 to 32767 (about 9.1 hours) and is in units of seconds. At boot the <i>Stepper_Disable_Timeout</i> is zero, which disables this feature. Any time <i>Stepper_Disable_Timeout</i> is not zero the feature is enabled.
                   </p>
                   <p>
                     When enabled, this feature will count down <i>Stepper_Disable_Timeout</i> seconds after the last motion command. When the count reaches zero, it will disable the two stepper motor drivers. This makes the stepper motors freewheel as well as reduces the current draw of the EBB significantly. If a new <i>Stepper_Disable_Timeout</i> value is set while the countdown is already ongoing, the countdown will begin again using the new value. If a new motion command is executed while counting down, the countdown will be stopped and will start back at <i>Stepper_Disable_Timeout</i> when all motion commands are complete.
@@ -870,6 +870,9 @@
               Because only <i>Enable1</i> can set the global step mode, <i>Enable2</i> simply enables or disables axis 2, and can not change the previously set step mode on its own.
             </p>
             <p>
+              Every EM command, when it executes, zeroes both global step positions (see <code><a href="#QS">QS</a></code>) and both step accumulators. This happens whatever its arguments, even when it leaves the motors' enable state and step mode unchanged. Because EM is added to the motion queue, this happens in order with queued motion commands.
+            </p>
+            <p>
               Note that this version of the command is for current versions of the EBB hardware, v1.2 and newer. (This includes all versions manufactured since September 2010.)
             </p>
           </li>
@@ -981,7 +984,7 @@
               This command will cause the two stepper motors to move from their current position, as defined by the global step counters, either to Home (0, 0) or to a new position that you specify relative to the Home position. It is worth noting that this is the only EBB motion command for which you can specify an absolute position to move to; all other motion commands are relative to the current position. This command is intended for "utility" moves, to or from a specific point, rather than for smooth or fast motion.
             </p>
             <p>
-              The current position at any given moment is stored in the global step counters, and can be read with the <code><a href="#QS">QS</a></code> query. This position <i>does not</i> refer to an absolute position in physical space, but rather the location where the motors were enabled. The global step counters are reset to zero whenever the motors are enabled, disabled, or have their microstep size changed (all via the <code>EM</code> command). The step counter can also be cleared directly by the <code><a href="#CS">CS</a></code> command.
+              The current position at any given moment is stored in the global step counters, and can be read with the <code><a href="#QS">QS</a></code> query. This position <i>does not</i> refer to an absolute position in physical space, but rather the location where the motors were enabled. The global step counters are reset to zero by every <code><a href="#EM">EM</a></code> command, when it executes. The step counter can also be cleared directly by the <code><a href="#CS">CS</a></code> command.
             </p>
             <p>
               The step rate at which the move should happen is specified as a parameter. If no destination position is specified, then the move is towards the Home position (0, 0).
@@ -1251,7 +1254,7 @@
             <ul class="no_bullets">
               <li><code>L3,80000000,1000,0,50,40000000,600,0,-30</code></li>
             </ul>
-            Axis 1 moves 1000 steps and axis 2 moves 600 steps, both with initial rates and jerk but zero initial acceleration. Accumulators are not cleared.
+            Axis 1 moves 1000 steps. Axis 2 takes 600 steps in total: its negative jerk slows it to a stop after 20 steps, then reverses it for the remaining 580, so it ends 560 steps behind its starting position. Both axes start with initial rates and jerk but zero initial acceleration. Accumulators are not cleared.
           </li>
           <li>
             <span style="font-weight: bold;">Version History:</span> Added in firmware v3.0.
@@ -1843,7 +1846,7 @@
               </tbody>
             </table>
             <p>
-              <div style="font-weight:bold;">Bit 7: Limit Switch Triggered</div> This bit is 1 if the limit switch triggered. It will be a 0 if the Limit Switch Trigger has not fired or if the limit switch feature is disabled. This bit stays set (reading <code>QG</code> does not clear it) until the limit switch feature is turned off with <code><a href="#CU">CU,51,0</a></code> or the EBB is reset with <code><a href="#R">R</a></code>. While it is set, motion commands are acknowledged but ignored.
+              <div style="font-weight:bold;">Bit 7: Limit Switch Triggered</div> This bit is 1 if the limit switch triggered. It will be a 0 if the Limit Switch Trigger has not fired or if the limit switch feature is disabled. This bit stays set (reading <code>QG</code> does not clear it) until the limit switch feature is turned off with <code><a href="#CU">CU,51,0</a></code>, an <a href="#EM">EM</a> command executes once the inputs no longer match the Limit Switch Target, or the EBB is reset with <code><a href="#R">R</a></code>. While it is set, motion commands are acknowledged but ignored.
             </p>
             <p>
               <div style="font-weight:bold;">Bit 6: Power Lost Flag</code></div> This bit is 1 if the V+ power input has gone below <code>Power_Lost_Threshold</code> since the last time the <code>QG</code> query was executed. If set, executing this query will clear the bit. See <code>CU,60</code>.
@@ -2051,13 +2054,13 @@
           <li>
             <span style="font-weight: bold;">Description:</span>
             <p>
-              This query prints out the current Motor 1 and Motor 2 global step positions. Each of these positions is a 32 bit signed integer, that keeps track of the positions of each axis. The <code>CS</code> command can be used to set these positions to zero.
+              This query prints out the current Motor 1 and Motor 2 global step positions. Each of these positions is a 32 bit signed integer, that keeps track of the positions of each axis. The <code><a href="#CS">CS</a></code> and <code><a href="#EM">EM</a></code> commands set these positions to zero.
             </p>
             <p>
               Every time a step is taken, the appropriate global step position is incremented or decremented depending on the direction of that step.
             </p>
             <p>
-              The global step positions can be be queried even while the motors are stepping, and it will be accurate the instant that the query is executed, but the values will change as soon as the next step is taken. It is normally good practice to wait until stepping motion is complete (you can use the <code>QM</code> query to check if the motors have stopped moving) before checking the current positions.
+              The global step positions can be queried even while the motors are stepping, and it will be accurate the instant that the query is executed, but the values will change as soon as the next step is taken. It is normally good practice to wait until stepping motion is complete (you can use the <code>QM</code> query to check if the motors have stopped moving) before checking the current positions.
             </p>
           </li>
           <li><span style="font-weight: bold;">Example Return Packet (future mode):</span> <code>QS,1421,-429&lt;NL&gt;</code></li>
@@ -2232,8 +2235,8 @@
                 <p>The "on time" of the signal, in units of 1/12,000,000th of a second (about 83.3 ns).</p>
               </li>
               <li>
-                <i>Output_Pin</i>, a number in the range 0 to 24.
-                <p>The physical RPx pin number to use for generating the servo pulses.<br></p>
+                <i>Output_Pin</i>, a number in the range 1 to 24.
+                <p>The physical RPx pin number to use for generating the servo pulses. Use one of the RPx numbers in the table below: RP1 through RP11, RP13, RP17 or RP18. RP0 (RA0) is not available as an S2 output. Values from 1 to 24 that are not in the table are also accepted, but those pins are used by the EBB for its own functions and should not be used. Values above 24 give an error.</p>
               </li>
               <li>
                 <i>Rate</i> (optional), a number in the range 0 to 65535.
@@ -2251,7 +2254,7 @@
               This command allows you to control the RC servo output system on the EBB, to configure generic RC servo outputs.
             </p>
             <p>
-              <b>Servo channels and time slices:</b> Including the pen-lift servo, there are (by default) 8 software-defined RC servo 'channels', which have no physical meaning other than we can output up to 8 separate signals at once. These channels are internally assigned as you use the S2 command to create additional servo outputs, up to a maximum of 8 (this maximum can be changed with the SC,8,X command).
+              <b>Servo channels and time slices:</b> Including the pen-lift servo, there are (by default) 8 software-defined RC servo 'channels', which have no physical meaning other than we can output up to 8 separate signals at once. These channels are internally assigned as you use the S2 command to create additional servo outputs, up to a maximum of 8 (this maximum can be changed with the SC,8,X command). If all channels are in use, an S2 command for a new pin is ignored (it still replies OK). Use <code>S2,0,<i>Output_Pin</i></code> to free a channel.
             </p>
             <p>
               Many I/O pins on the MCU have RPx numbers (please refer to the schematic), and you can output RC servo pulses on up to 8 of these RPx pins at once.
@@ -2275,7 +2278,7 @@
               <b>Motion Queue:</b> In all cases but one, S2 commands are added to the motion queue, even if their <i>Delay</i> parameters are 0. This means that they will always execute in their correct place in the stream of SM, TP, etc. commands. (The special command <code>S2,0,<i>Output_Pin</i>&lt;CR&gt;</code> disables the servo output for <i>Output_Pin</i> immediately and is not added to the queue.)
             </p>
             <p>
-              <b>Collisions with SP and TP:</b> The normal pen up/down servo control (SP and TP) commands internally use the S2 command to manage their actions through one of the software-defined channels. If desired, you can use the S2 command to disable this channel, for example if you need access to all four channels.
+              <b>Collisions with SP, TP and SC,1:</b> The normal pen up/down servo control (SP and TP) commands internally use the S2 command to manage their actions through one of the software-defined channels. If desired, you can use the S2 command to disable this channel, for example if you need access to all eight channels. SP, TP and SC,1 control the pen servo through the same servo system, and can interfere with S2 outputs, including S2 outputs on the same pin as the engraver (<a href="#SE">SE</a>). Using S2 on RP6 (the engraver pin, B3) disables SE until the EBB is reset with <code><a href="#R">R</a></code> or rebooted with <code><a href="#RB">RB</a></code>.
             </p>
             <p>
               <b>Turn-on condition:</b> Note that the S2 command will always make <i>Output_Pin</i> an output before it starts outputting pulses to that pin.
@@ -2359,7 +2362,7 @@
             </table>
           </li>
           <li>
-            <span style="font-weight: bold;">Example:</span> <code>S2,24000,6\r</code> Use RP6 as a RC servo output, and set its on-time to 2 ms.
+            <span style="font-weight: bold;">Example:</span> <code>S2,24000,5\r</code> Use RP5 (pin RB2) as a RC servo output, and set its on-time to 2 ms.
           </li>
           <li>
             <span style="font-weight: bold;">Example:</span> <code>S2,0,5\r</code> Turn off the output on RP5 (which is pin RB2) so it stops sending any pulses.
@@ -2409,6 +2412,7 @@
                 <li><code>SC,1,1</code> Enable only the RC servo output (RB1) for pen up/down movement.</li>
                 <li><code>SC,1,2</code> Enable both the solenoid (RB4) and RC servo (RB1) outputs for pen up/down movement (default)</li>
               </ul>
+              <p>After setting the pen lift mechanism, SC,1 acts as if an <code><a href="#SP">SP</a></code> command had been sent for the current pen state (as <code>SP,1</code> or <code>SP,0</code>, with no duration): the pen position is added to the motion queue, and power to the RC servo output is turned on. This happens for every SC,1 value, including SC,1,0. SC,1,0 also stops the pen servo's RC signal immediately.</p>
             </li>
             <li>
               <code>SC,2,<i>Value2</i></code> Stepper signal control. <i>Value2</i> may be 0, 1 or 2. 
@@ -2496,7 +2500,7 @@
               This command is used to enable and disable the engraver PWM output on RB3 (called B3 on the board), and also set its output power. Use SE,0 to disable this feature.
             </p>
             <p>
-              The <i>Power</i> argument represents the power (duty cycle of the PWM signal), where 0 is always off and 1023 is always on. If this optional argument is not included, then the power will be set at 512 (50&percnt;) duty cycle.
+              The <i>Power</i> argument represents the power (duty cycle of the PWM signal), where 0 is always off and 1023 is maximum power. At 1023 the output is on for 1023/1024 (99.9%) of each PWM cycle: very nearly, but not quite, always on. If you need B3 on 100% of the time, use <code><a href="#PO">PO,B,3,1</a></code> instead of SE. Once SE has been used, B3 stays connected to the PWM (even after <code>SE,0</code>) and PO cannot change it until the EBB is reset with <code><a href="#R">R</a></code> or rebooted with <code><a href="#RB">RB</a></code>. If this optional argument is not included, then the power will be set at 512 (50&percnt;) duty cycle.
             </p>
             <p> 
               If the <i>Use_Motion_Queue</i> parameter has the value of 1, then this SE command will be added to the motion queue just like SM and SP commands, and thus will be executed when the previous motion commands have finished. Note that if you need to use this argument, the <i>Power</i> argument is not optional. If <i>Use_Motion_Queue</i> has value 0 (or if it is omitted) the command is executed immediately, and is not added to the queue.
