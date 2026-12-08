@@ -465,6 +465,12 @@ static INT32   gInt32_11;
 // For simple_rate_move_fp()
 #define gSRM_Rate       gUInt32_2
 
+// For T3 with accumulator values (#275). T3 does not use gSteps1, gSteps2
+// or gDurationMS.
+#define gT3_SetAccs     gUInt32_1
+#define gT3_Acc1        gInt32_5
+#define gT3_Acc2        gInt32_9
+
 /* List of functions which use (in some way) the above globals/defines
 
 process_simple_motor_move_fp()
@@ -1383,6 +1389,19 @@ CheckForNextCommand:
         {
           acc_union[1].value = CurrentCommand.m.sm.DelayCounter;
         }
+        // T3 with accumulator values (#275). A timed move does not otherwise
+        // use DelayCounter or Steps[1]; zero them, so that nothing else sees
+        // the values (a non-zero DelayCounter means a delay is running).
+        if (CurrentCommand.m.sm.SEState & SESTATE_SET_ACC1_BIT)
+        {
+          acc_union[0].value = CurrentCommand.m.sm.DelayCounter;
+          CurrentCommand.m.sm.DelayCounter = 0;
+        }
+        if (CurrentCommand.m.sm.SEState & SESTATE_SET_ACC2_BIT)
+        {
+          acc_union[1].value = CurrentCommand.m.sm.Steps[1];
+          CurrentCommand.m.sm.Steps[1] = 0;
+        }
         // Use the SEState to determine which accumulators to clear.
         if (CurrentCommand.m.sm.SEState & SESTATE_CLEAR_ACC1_BIT)
         {
@@ -2170,11 +2189,43 @@ void parse_T3_packet(void)
   extract_number(kLONG,  &gAccel2,    kREQUIRED);
   extract_number(kLONG,  &gJerk2,     kREQUIRED);
   ClearRet = extract_number(kULONG, &gClearAccs, kOPTIONAL);
+  // Optional accumulator values (#275), both or neither. They can only
+  // follow Clear, so don't look for them without it (saves time).
+  if (kEXTRACT_OK == ClearRet)
+  {
+    if (kEXTRACT_OK == extract_number(kULONG, &gT3_Acc1, kOPTIONAL))
+    {
+      extract_number(kULONG, &gT3_Acc2, kREQUIRED);
+      gT3_SetAccs = TRUE;
+    }
+  }
 
   // Bail if we got a conversion error or an extra parameter
   if (!parameters_ok())
   {
     return;
+  }
+
+  if (gT3_SetAccs)
+  {
+    // The values must fit in an accumulator (31 bits), Clear must select
+    // the axes to set (1 to 3), and the values can't be used in the ISR
+    // test mode, which uses Clear itself as an accumulator value.
+    if (
+      (gT3_Acc1 < 0)
+      ||
+      (gT3_Acc2 < 0)
+      ||
+      (gClearAccs == 0u)
+      ||
+      (gClearAccs > 3u)
+      ||
+      bittst(TestMode, TEST_MODE_USART_ISR_NUM)
+    )
+    {
+      ErrorSet(kERROR_PARAMETER_OUTSIDE_LIMIT);
+      return;
+    }
   }
 
   if (gLimitChecks)
@@ -2188,10 +2239,7 @@ void parse_T3_packet(void)
     }
   }
 
-  // We don't use Steps so clear them here before calling low_level
-  gSteps1 = 0;
-  gSteps2 = 0;
-  
+  // (T3 doesn't use gSteps1 and gSteps2, which hold the accumulator values.)
   process_low_level_move(TRUE, ClearRet);
     
   print_line_ending(kLE_OK_NORM);
@@ -2413,6 +2461,23 @@ void process_low_level_move(BOOL TimedMove, ExtractReturnType ClearRet)
     }
   }
   
+  // T3 with accumulator values (#275): the axes selected by Clear are set to
+  // the given values when the move is loaded, instead of being cleared.
+  // (Only T3 sets gT3_SetAccs; every caller clears it first.)
+  if (gT3_SetAccs)
+  {
+    if (gClearAccs & 0x01)
+    {
+      gMoveTemp.m.sm.SEState |= SESTATE_SET_ACC1_BIT;
+      gMoveTemp.m.sm.DelayCounter = gT3_Acc1;
+    }
+    if (gClearAccs & 0x02)
+    {
+      gMoveTemp.m.sm.SEState |= SESTATE_SET_ACC2_BIT;
+    }
+    gClearAccs = 0;
+  }
+
   // 'Normal' accumulator clear/negate logic:
   //
   // Test mode not active, so just check Clear parameter bits 0 and 1
@@ -2525,7 +2590,13 @@ void process_low_level_move(BOOL TimedMove, ExtractReturnType ClearRet)
   gMoveTemp.m.sm.Rate[1].value = gRate2;
   if (TimedMove)
   {
+    // Not used by a timed move, except to carry the axis 2 value of a T3
+    // with accumulator values (#275)
     gMoveTemp.m.sm.Steps[1] = 0;
+    if (gMoveTemp.m.sm.SEState & SESTATE_SET_ACC2_BIT)
+    {
+      gMoveTemp.m.sm.Steps[1] = gT3_Acc2;
+    }
   }
   else
   {

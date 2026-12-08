@@ -2798,7 +2798,7 @@
         <h4><a name="T3"></a>"T3" &mdash; Low-level Move With Jerk, Time-limited</h4>
 
         <ul>
-          <li><span style="font-weight: bold;">Command:</span> <code>T3,<i>Intervals</i>,<i>Rate1</i>,<i>Accel1</i>,<i>Jerk1</i>,<i>Rate2</i>,<i>Accel2</i>,<i>Jerk2</i>[,<i>Clear</i>]&lt;CR&gt;</code></li>
+          <li><span style="font-weight: bold;">Command:</span> <code>T3,<i>Intervals</i>,<i>Rate1</i>,<i>Accel1</i>,<i>Jerk1</i>,<i>Rate2</i>,<i>Accel2</i>,<i>Jerk2</i>[,<i>Clear</i>[,<i>Acc1</i>,<i>Acc2</i>]]&lt;CR&gt;</code></li>
           <li><span style="font-weight: bold;">Response (future mode):</span> <code>T3&lt;NL&gt;</code></li>
           <li><span style="font-weight: bold;">Response (legacy mode; default):</span> <code>OK&lt;CR&gt;&lt;NL&gt;</code></li>
           <li><span style="font-weight: bold;">Firmware versions:</span> 3.0 and above</li>
@@ -2820,6 +2820,9 @@
             <li>
               <i>Clear</i> is an optional integer in the range 0 - 3. If it is 0 then neither accumulator are cleared at the start of the command. If it is 1 then the step accumulator for motor1 is zeroed at the start of the command. If it is 2, then the step accumulator for motor2 is zeroed at the start of the command.  If it is 3, then both accumulators are cleared. 
             </li>
+            <li>
+              <i>Acc1</i> and <i>Acc2</i> are optional integers in the range 0 to 2147483647. If they are given, <i>Clear</i> must be 1, 2 or 3, and the step accumulators that it selects are set to these values at the start of the command, instead of being cleared: <i>Acc1</i> for motor1 and <i>Acc2</i> for motor2. Both must be given, even if only one accumulator is selected. (Starting with v3.1.12.)
+            </li>
           </ul>
           <li>
             <span style="font-weight: bold;">Description:</span>
@@ -2832,6 +2835,9 @@
             </p>
             <p>
               The <i>Accel</i>/2 and <i>Jerk</i>/6 pre-adjustments ensure that the user-provided <i>Rate</i>, <i>Accel</i>, and <i>Jerk</i> values correspond to the initial conditions of the cubic motion profile. All formulas from the <code><a href="#LM">LM</a></code> command description remain applicable, with the addition of the jerk terms.
+            </p>
+            <p>
+              <b>Accumulator values:</b> The step accumulators hold each axis's fractional step position, and carry over from one move to the next unless they are cleared. Their values can be read with <code><a href="#QU">QU,200</a></code>. <i>Acc1</i> and <i>Acc2</i> set them, so that a later move can start from exactly the state that an earlier move left, for example to resume a series of moves after other moves have been made in between. If <i>Clear</i> is 0 or more than 3 when <i>Acc1</i> and <i>Acc2</i> are given, or if either value is more than 2147483647, the command returns <code>!6 Err: Invalid parameter value</code> and is not queued. Firmware before v3.1.12 reports them as extra parameters (<code>!7 Err: Extra parameter</code>).
             </p>
           </li>
           <li>
