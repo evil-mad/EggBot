@@ -202,6 +202,7 @@ BYTE cdc_rx_len;            // total rx length
 
 #if defined(CDC_RX_FAST_BUFFER)
 extern unsigned char CDC_RX_FAST_BUFFER[];
+static BYTE cdc_rx_last;        // Index of the last byte to copy
 #endif
 
 BYTE cdc_trf_state;         // States are defined cdc.h
@@ -615,8 +616,14 @@ BYTE getsUSBUSART(char *buffer, BYTE len)
          * Adjust the expected number of BYTEs to equal
          * the actual number of BYTEs received.
          */
+#if defined(CDC_RX_FAST_BUFFER)
+        // Read once. It cannot be more than the 64 bytes of the endpoint, which
+        // is also the size of the buffer, so it is not compared with len.
+        cdc_rx_len = USBHandleGetLength(CDCDataOutHandle);
+#else
         if(len > USBHandleGetLength(CDCDataOutHandle))
             len = USBHandleGetLength(CDCDataOutHandle);
+#endif
         
         /*
          * Copy data from dual-ram buffer to user's buffer
@@ -625,101 +632,116 @@ BYTE getsUSBUSART(char *buffer, BYTE len)
         // EBB: this buffer is the only one that this function is called with
         // (see usb_config.h). With both addresses known, C18 moves each byte
         // with one instruction (2 cycles), where the loop below takes about 30.
-        // Bytes are copied in blocks of 8, so up to 7 more than len; both
-        // buffers hold 64, and the last block ends at byte 63. Nothing from
-        // here to the last POSTINC0 may use a pointer, an array indexed by a
-        // variable, or a function call, since the compiler uses FSR0 for those;
-        // check the listing after changing this. Both ISRs save FSR0.
-        FSR0 = (unsigned)&cdc_data_rx[0];
-        if(len > 0)
+        // Bytes are copied in blocks of 8, so up to 7 more than were received;
+        // both buffers hold 64. The copy goes from the last byte to the first,
+        // entering at the block that holds the last byte and falling through to
+        // the end, with no tests in between. A full packet, the usual case in a
+        // long stream, is found by one bit. (A packet of 0 bytes copies a whole
+        // buffer, which does no harm.) Nothing from the first use of FSR0 to the
+        // last POSTDEC0 may use a pointer, an array indexed by a variable, or a
+        // function call, since the compiler uses FSR0 for those; check the
+        // listing after changing this. Both ISRs save FSR0.
+        if (cdc_rx_len & 0x40)
         {
-            CDC_RX_FAST_BUFFER[0] = POSTINC0;
-            CDC_RX_FAST_BUFFER[1] = POSTINC0;
-            CDC_RX_FAST_BUFFER[2] = POSTINC0;
-            CDC_RX_FAST_BUFFER[3] = POSTINC0;
-            CDC_RX_FAST_BUFFER[4] = POSTINC0;
-            CDC_RX_FAST_BUFFER[5] = POSTINC0;
-            CDC_RX_FAST_BUFFER[6] = POSTINC0;
-            CDC_RX_FAST_BUFFER[7] = POSTINC0;
+            FSR0 = (unsigned)&cdc_data_rx[63];
+            goto copy_64;
         }
-        if(len > 8)
+        cdc_rx_last = ((cdc_rx_len - 1) | 0x07) & 0x3F;
+        FSR0 = (unsigned)&cdc_data_rx[0] + cdc_rx_last;
+        if (cdc_rx_last & 0x20)
         {
-            CDC_RX_FAST_BUFFER[8] = POSTINC0;
-            CDC_RX_FAST_BUFFER[9] = POSTINC0;
-            CDC_RX_FAST_BUFFER[10] = POSTINC0;
-            CDC_RX_FAST_BUFFER[11] = POSTINC0;
-            CDC_RX_FAST_BUFFER[12] = POSTINC0;
-            CDC_RX_FAST_BUFFER[13] = POSTINC0;
-            CDC_RX_FAST_BUFFER[14] = POSTINC0;
-            CDC_RX_FAST_BUFFER[15] = POSTINC0;
+            if (cdc_rx_last & 0x10)
+            {
+                if (cdc_rx_last & 0x08)
+                    goto copy_64;
+                goto copy_56;
+            }
+            if (cdc_rx_last & 0x08)
+                goto copy_48;
+            goto copy_40;
         }
-        if(len > 16)
+        if (cdc_rx_last & 0x10)
         {
-            CDC_RX_FAST_BUFFER[16] = POSTINC0;
-            CDC_RX_FAST_BUFFER[17] = POSTINC0;
-            CDC_RX_FAST_BUFFER[18] = POSTINC0;
-            CDC_RX_FAST_BUFFER[19] = POSTINC0;
-            CDC_RX_FAST_BUFFER[20] = POSTINC0;
-            CDC_RX_FAST_BUFFER[21] = POSTINC0;
-            CDC_RX_FAST_BUFFER[22] = POSTINC0;
-            CDC_RX_FAST_BUFFER[23] = POSTINC0;
+            if (cdc_rx_last & 0x08)
+                goto copy_32;
+            goto copy_24;
         }
-        if(len > 24)
-        {
-            CDC_RX_FAST_BUFFER[24] = POSTINC0;
-            CDC_RX_FAST_BUFFER[25] = POSTINC0;
-            CDC_RX_FAST_BUFFER[26] = POSTINC0;
-            CDC_RX_FAST_BUFFER[27] = POSTINC0;
-            CDC_RX_FAST_BUFFER[28] = POSTINC0;
-            CDC_RX_FAST_BUFFER[29] = POSTINC0;
-            CDC_RX_FAST_BUFFER[30] = POSTINC0;
-            CDC_RX_FAST_BUFFER[31] = POSTINC0;
-        }
-        if(len > 32)
-        {
-            CDC_RX_FAST_BUFFER[32] = POSTINC0;
-            CDC_RX_FAST_BUFFER[33] = POSTINC0;
-            CDC_RX_FAST_BUFFER[34] = POSTINC0;
-            CDC_RX_FAST_BUFFER[35] = POSTINC0;
-            CDC_RX_FAST_BUFFER[36] = POSTINC0;
-            CDC_RX_FAST_BUFFER[37] = POSTINC0;
-            CDC_RX_FAST_BUFFER[38] = POSTINC0;
-            CDC_RX_FAST_BUFFER[39] = POSTINC0;
-        }
-        if(len > 40)
-        {
-            CDC_RX_FAST_BUFFER[40] = POSTINC0;
-            CDC_RX_FAST_BUFFER[41] = POSTINC0;
-            CDC_RX_FAST_BUFFER[42] = POSTINC0;
-            CDC_RX_FAST_BUFFER[43] = POSTINC0;
-            CDC_RX_FAST_BUFFER[44] = POSTINC0;
-            CDC_RX_FAST_BUFFER[45] = POSTINC0;
-            CDC_RX_FAST_BUFFER[46] = POSTINC0;
-            CDC_RX_FAST_BUFFER[47] = POSTINC0;
-        }
-        if(len > 48)
-        {
-            CDC_RX_FAST_BUFFER[48] = POSTINC0;
-            CDC_RX_FAST_BUFFER[49] = POSTINC0;
-            CDC_RX_FAST_BUFFER[50] = POSTINC0;
-            CDC_RX_FAST_BUFFER[51] = POSTINC0;
-            CDC_RX_FAST_BUFFER[52] = POSTINC0;
-            CDC_RX_FAST_BUFFER[53] = POSTINC0;
-            CDC_RX_FAST_BUFFER[54] = POSTINC0;
-            CDC_RX_FAST_BUFFER[55] = POSTINC0;
-        }
-        if(len > 56)
-        {
-            CDC_RX_FAST_BUFFER[56] = POSTINC0;
-            CDC_RX_FAST_BUFFER[57] = POSTINC0;
-            CDC_RX_FAST_BUFFER[58] = POSTINC0;
-            CDC_RX_FAST_BUFFER[59] = POSTINC0;
-            CDC_RX_FAST_BUFFER[60] = POSTINC0;
-            CDC_RX_FAST_BUFFER[61] = POSTINC0;
-            CDC_RX_FAST_BUFFER[62] = POSTINC0;
-            CDC_RX_FAST_BUFFER[63] = POSTINC0;
-        }
-        cdc_rx_len = len;
+        if (cdc_rx_last & 0x08)
+            goto copy_16;
+        goto copy_8;
+
+copy_64:
+        CDC_RX_FAST_BUFFER[63] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[62] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[61] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[60] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[59] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[58] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[57] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[56] = POSTDEC0;
+copy_56:
+        CDC_RX_FAST_BUFFER[55] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[54] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[53] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[52] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[51] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[50] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[49] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[48] = POSTDEC0;
+copy_48:
+        CDC_RX_FAST_BUFFER[47] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[46] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[45] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[44] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[43] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[42] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[41] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[40] = POSTDEC0;
+copy_40:
+        CDC_RX_FAST_BUFFER[39] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[38] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[37] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[36] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[35] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[34] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[33] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[32] = POSTDEC0;
+copy_32:
+        CDC_RX_FAST_BUFFER[31] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[30] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[29] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[28] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[27] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[26] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[25] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[24] = POSTDEC0;
+copy_24:
+        CDC_RX_FAST_BUFFER[23] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[22] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[21] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[20] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[19] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[18] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[17] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[16] = POSTDEC0;
+copy_16:
+        CDC_RX_FAST_BUFFER[15] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[14] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[13] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[12] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[11] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[10] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[9] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[8] = POSTDEC0;
+copy_8:
+        CDC_RX_FAST_BUFFER[7] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[6] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[5] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[4] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[3] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[2] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[1] = POSTDEC0;
+        CDC_RX_FAST_BUFFER[0] = POSTDEC0;
 #else
         for(cdc_rx_len = 0; cdc_rx_len < len; cdc_rx_len++)
             buffer[cdc_rx_len] = cdc_data_rx[cdc_rx_len];
