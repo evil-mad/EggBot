@@ -1085,7 +1085,7 @@ void ProcessIO(void)
 
       // (tst_char | 0x20) is 'y' only for 'Y' or 'y'. This form also keeps
       // the compiler from sharing the code of the comparisons with tst_char
-      // below as subroutines, which made every ASCII byte slower.
+      // below as subroutines, which would make every ASCII byte slower.
       if (first_byte && ((tst_char | 0x20) == 'y'))
       {
         // Start of a binary Y command (Y or y). Note that
@@ -1130,7 +1130,7 @@ void ProcessIO(void)
         else if (tst_char >= 32u)
         {
           // A character that would leave no room for the line ending's CR
-          // means the command is longer than 256 bytes: an overrun (#257).
+          // means the command is longer than 256 bytes: an overrun.
           // (Set directly, so that no earlier error can mask this state.)
           if ((kRX_BUF_SIZE - 1u) == g_RX_buf_in)
           {
