@@ -5070,7 +5070,7 @@ BOOL parse_Y_packet(UINT8 sum)
 
       Y_UNPACK_AXIS(0, gYRecord.f.Rate1, gYRecord.f.Accel1, gYRecord.f.Jerk1);
       Y_UNPACK_AXIS(1, gYRecord.f.Rate2, gYRecord.f.Accel2, gYRecord.f.Jerk2);
-      // Which axes this move steps, for QM and QG (#252)
+      // Which axes this move steps, for QM and QG
       set_timed_axis_flags();
 
       // The Clear bit applies to the first record only. Clear (or negate)
