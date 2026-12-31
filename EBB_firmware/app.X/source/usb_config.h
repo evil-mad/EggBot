@@ -172,6 +172,11 @@
 #define CDC_DATA_INTF_ID        0x01u
 #define CDC_DATA_EP             2u
 #define CDC_DATA_OUT_EP_SIZE    64u
+
+// getsUSBUSART() copies received bytes straight into this buffer, whatever its
+// "buffer" argument is. (In UBW.c, which calls it with this buffer only, and
+// checks that both buffers are 64 bytes.)
+#define CDC_RX_FAST_BUFFER      g_RX_command_buf
 #define CDC_DATA_IN_EP_SIZE     64u
 
 //#define USB_CDC_SUPPORT_ABSTRACT_CONTROL_MANAGEMENT_CAPABILITIES_D2 //Send_Break command

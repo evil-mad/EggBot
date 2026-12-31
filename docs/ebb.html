@@ -3521,12 +3521,14 @@
             <tr style="font-weight:bold;">
               <td>Command</td>
               <td>Firmware &gt;= 3.2.0</td>
-              <td>Firmware 3.0.0 &ndash; 3.1.x</td>
+              <td>Firmware 3.1.13 &ndash; 3.1.14</td>
+              <td>Firmware 3.0.0 &ndash; 3.1.12</td>
               <td>Firmware &gt;= 2.7.0 and &lt; 3.0.0</td>
               <td>Firmware &lt; 2.7.0</td>
             </tr>
             <tr>
               <td>SM</td>
+              <td>2 ms</td>
               <td>2 ms</td>
               <td>2 ms</td>
               <td>3-4 ms</td>
@@ -3535,12 +3537,14 @@
             <tr>
               <td>XM</td>
               <td>2 ms</td>
+              <td>2 ms</td>
               <td>---</td>
               <td>---</td>
               <td>---</td>
             </tr>
             <tr>
               <td>LM</td>
+              <td>3.0 ms</td>
               <td>3.2 ms</td>
               <td>4 ms</td>
               <td>3-4 ms</td>
@@ -3548,6 +3552,7 @@
             </tr>
             <tr>
               <td>LT</td>
+              <td>2.6 ms</td>
               <td>2.7 ms</td>
               <td>---</td>
               <td>---</td>
@@ -3555,6 +3560,7 @@
             </tr>
             <tr>
               <td>L3</td>
+              <td>3.4 ms</td>
               <td>3.5 ms</td>
               <td>4 ms</td>
               <td>---</td>
@@ -3562,6 +3568,7 @@
             </tr>
             <tr>
               <td>T3</td>
+              <td>2.8 ms</td>
               <td>3.0 ms</td>
               <td>---</td>
               <td>---</td>
@@ -3569,6 +3576,7 @@
             </tr>
             <tr>
               <td>TD</td>
+              <td>2.3 ms per move (two moves per command)</td>
               <td>2.4 ms per move (two moves per command)</td>
               <td>---</td>
               <td>---</td>
@@ -3577,7 +3585,7 @@
           </tbody>
         </table>
         <p>
-          The <code><a href="#Y">Y</a></code> command (firmware 3.2.0 and above) sends up to 12 moves in one command. Its shortest gap-free move depends on the number of records in each command and on the FIFO size (<code><a href="#CU">CU,4</a></code>). With a small FIFO, the queued moves can finish before the next command has been received and checked, and a larger command takes longer to receive. With a FIFO size of 12 or more and 12 records per command, moves as short as 0.32 ms (about 3,100 moves per second) can be sustained, and 0.36 ms with a FIFO size of 8 or 8 records per command. The following table shows the shortest gap-free move, measured in the same way, with both motors at about 25 kHz:
+          The <code><a href="#Y">Y</a></code> command (firmware 3.2.0 and above) sends up to 12 moves in one command. Its shortest gap-free move depends on the number of records in each command and on the FIFO size (<code><a href="#CU">CU,4</a></code>). With a small FIFO, the queued moves can finish before the next command has been received and checked, and a larger command takes longer to receive. With a FIFO size of 8 or more and 8 to 12 records per command, moves as short as 0.24 ms (about 4,100 moves per second) can be sustained, and 0.28 ms with a FIFO size of 4 or 4 records per command. The following table shows the shortest gap-free move, measured in the same way, with both motors at about 25 kHz:
         </p>
 
         <table border="1" cellpadding="2" cellspacing="2"
@@ -3592,45 +3600,45 @@
             </tr>
             <tr>
               <td>1 (default)</td>
-              <td>0.68 ms</td>
-              <td>0.68 ms</td>
-              <td>1.00 ms</td>
-              <td>1.28 ms</td>
+              <td>0.56 ms</td>
+              <td>0.48 ms</td>
+              <td>0.64 ms</td>
+              <td>0.76 ms</td>
             </tr>
             <tr>
               <td>2</td>
-              <td>0.68 ms</td>
-              <td>0.52 ms</td>
-              <td>0.68 ms</td>
-              <td>0.88 ms</td>
-            </tr>
-            <tr>
-              <td>3</td>
-              <td>0.68 ms</td>
-              <td>0.40 ms</td>
-              <td>0.52 ms</td>
-              <td>0.72 ms</td>
-            </tr>
-            <tr>
-              <td>4</td>
-              <td>0.68 ms</td>
-              <td>0.40 ms</td>
-              <td>0.48 ms</td>
+              <td>0.56 ms</td>
+              <td>0.36 ms</td>
+              <td>0.44 ms</td>
               <td>0.56 ms</td>
             </tr>
             <tr>
-              <td>8</td>
-              <td>0.68 ms</td>
-              <td>0.40 ms</td>
+              <td>3</td>
+              <td>0.56 ms</td>
+              <td>0.32 ms</td>
               <td>0.36 ms</td>
+              <td>0.44 ms</td>
+            </tr>
+            <tr>
+              <td>4</td>
+              <td>0.56 ms</td>
+              <td>0.28 ms</td>
+              <td>0.28 ms</td>
               <td>0.36 ms</td>
             </tr>
             <tr>
+              <td>8</td>
+              <td>0.56 ms</td>
+              <td>0.28 ms</td>
+              <td>0.24 ms</td>
+              <td>0.24 ms</td>
+            </tr>
+            <tr>
               <td>12 or more</td>
-              <td>0.68 ms</td>
-              <td>0.40 ms</td>
-              <td>0.36 ms</td>
-              <td>0.32 ms</td>
+              <td>0.56 ms</td>
+              <td>0.28 ms</td>
+              <td>0.24 ms</td>
+              <td>0.24 ms</td>
             </tr>
           </tbody>
         </table>

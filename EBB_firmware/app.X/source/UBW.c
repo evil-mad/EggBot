@@ -158,6 +158,11 @@ volatile unsigned char ISR_D_FIFO[3][kISR_FIFO_D_DEPTH];  // FIFO of actual data
 unsigned char g_TX_buf[kTX_BUF_SIZE];
 
 unsigned char g_RX_command_buf[kRX_COMMAND_BUF_SIZE];
+// getsUSBUSART() copies up to 64 bytes between these two buffers in blocks of
+// 8, without checking their sizes
+#if (kRX_COMMAND_BUF_SIZE != 64) || (CDC_DATA_OUT_EP_SIZE != 64)
+#error "The USB receive buffers must be 64 bytes: see getsUSBUSART()"
+#endif
 
 #pragma udata com_rx_buf = 0x300
 // USB Receiving buffer for commands as they come from PC
