@@ -465,7 +465,7 @@ static INT32   gInt32_11;
 // For simple_rate_move_fp()
 #define gSRM_Rate       gUInt32_2
 
-// For T3 with accumulator values (#275). T3 does not use gSteps1, gSteps2
+// For T3 with accumulator values. T3 does not use gSteps1, gSteps2
 // or gDurationMS.
 #define gT3_SetAccs     gUInt32_1
 #define gT3_Acc1        gInt32_5
@@ -1133,7 +1133,7 @@ NonStepperCommands:
 
     if (CurrentCommand.m.sm.ServoRPn == EM_MOTOR2_UNCHANGED)
     {
-      // Enable2 was omitted: leave motor 2 as it is (#251)
+      // Enable2 was omitted: leave motor 2 as it is
     }
     else if (CurrentCommand.m.sm.ServoRPn > 0u)
     {
@@ -1380,27 +1380,23 @@ CheckForNextCommand:
       )
       {
         // These are used in TEST_MODE_USART_ISR_NUM to allow an arbitrary 
-        // value to be loaded into one or both accumulators for testing
+        // value to be loaded into both accumulators for testing (the two bits
+        // are always set together)
         if (CurrentCommand.m.sm.SEState & SESTATE_ARBITRARY_ACC1_BIT)
         {
           acc_union[0].value = CurrentCommand.m.sm.DelayCounter;
-        }
-        if (CurrentCommand.m.sm.SEState & SESTATE_ARBITRARY_ACC2_BIT)
-        {
           acc_union[1].value = CurrentCommand.m.sm.DelayCounter;
         }
-        // T3 with accumulator values (#275). A timed move does not otherwise
-        // use DelayCounter or Steps[1]; zero them, so that nothing else sees
-        // the values (a non-zero DelayCounter means a delay is running).
+        // T3 with accumulator values: DelayCounter and Steps[1] carry the
+        // values. A timed move does not use these fields for anything else,
+        // so they are left as they are.
         if (CurrentCommand.m.sm.SEState & SESTATE_SET_ACC1_BIT)
         {
           acc_union[0].value = CurrentCommand.m.sm.DelayCounter;
-          CurrentCommand.m.sm.DelayCounter = 0;
         }
         if (CurrentCommand.m.sm.SEState & SESTATE_SET_ACC2_BIT)
         {
           acc_union[1].value = CurrentCommand.m.sm.Steps[1];
-          CurrentCommand.m.sm.Steps[1] = 0;
         }
         // Use the SEState to determine which accumulators to clear.
         if (CurrentCommand.m.sm.SEState & SESTATE_CLEAR_ACC1_BIT)
@@ -1556,7 +1552,7 @@ void EBB_Init(void)
   // Clear the whole motion queue, the parser's template entry and the
   // running command, so that no leftover byte (such as a step bit in
   // DirBits) can affect a later command. Neither the bootloader nor R
-  // clears this RAM otherwise (#253). The motion ISR is held off while
+  // clears this RAM otherwise. The motion ISR is held off while
   // this is done (R runs this with interrupts on).
   gieh = INTCONbits.GIEH;
   INTCONbits.GIEH = 0;
@@ -1704,7 +1700,7 @@ void EBB_Init(void)
   TRISBbits.TRISB3 = 0;       // Make RB3 an output (for engraver)
   PORTBbits.RB3 = 0;          // And make sure it starts out off
 
-  // Turn the engraver PWM off too, so that R leaves RB3 off (#269): duty
+  // Turn the engraver PWM off too, so that R leaves RB3 off: duty
   // cycle zero, Timer2 stopped, and RB3's output routing removed. The next
   // SE sets the PWM up again.
   CCPR1L = 0;
@@ -2189,7 +2185,7 @@ void parse_T3_packet(void)
   extract_number(kLONG,  &gAccel2,    kREQUIRED);
   extract_number(kLONG,  &gJerk2,     kREQUIRED);
   ClearRet = extract_number(kULONG, &gClearAccs, kOPTIONAL);
-  // Optional accumulator values (#275), both or neither. They can only
+  // Optional accumulator values, both or neither. They can only
   // follow Clear, so don't look for them without it (saves time).
   if (kEXTRACT_OK == ClearRet)
   {
@@ -2461,7 +2457,7 @@ void process_low_level_move(BOOL TimedMove, ExtractReturnType ClearRet)
     }
   }
   
-  // T3 with accumulator values (#275): the axes selected by Clear are set to
+  // T3 with accumulator values: the axes selected by Clear are set to
   // the given values when the move is loaded, instead of being cleared.
   // (Only T3 sets gT3_SetAccs; every caller clears it first.)
   if (gT3_SetAccs)
@@ -2591,7 +2587,7 @@ void process_low_level_move(BOOL TimedMove, ExtractReturnType ClearRet)
   if (TimedMove)
   {
     // Not used by a timed move, except to carry the axis 2 value of a T3
-    // with accumulator values (#275)
+    // with accumulator values
     gMoveTemp.m.sm.Steps[1] = 0;
     if (gMoveTemp.m.sm.SEState & SESTATE_SET_ACC2_BIT)
     {
@@ -2604,7 +2600,7 @@ void process_low_level_move(BOOL TimedMove, ExtractReturnType ClearRet)
   }
   gMoveTemp.m.sm.Accel[1] = gAccel2;
   gMoveTemp.m.sm.Jerk[1] = gJerk2;
-  // Which axes a time-limited move steps, for QM and QG (#252)
+  // Which axes a time-limited move steps, for QM and QG
   set_timed_axis_flags();
   if (TimedMove)
   {
@@ -3247,7 +3243,7 @@ void parse_HM_packet(void)
   gSteps1 = (INT32)((UINT32)gHM_Pos1 - (UINT32)globalStepCounter1);
   gSteps2 = (INT32)((UINT32)gHM_Pos2 - (UINT32)globalStepCounter2);
 
-  // The distance must fit in a signed 32-bit number (#250). It has
+  // The distance must fit in a signed 32-bit number. It has
   // overflowed if Position and the current position have different signs
   // and the distance's sign differs from Position's. (Written as sign tests
   // because 32-bit expressions here would use compiler temporaries, and
@@ -3387,7 +3383,7 @@ void process_simple_rate_move_fp(void)
   // Both Steps values are now positive because our directions are set. From 
   // now on we're dealing only with step counts and rates, no directions.
   // They are read as unsigned below: negating -2147483648 leaves 0x80000000,
-  // which is the right count only when read that way (#274).
+  // which is the right count only when read that way.
   
   // Figure out which axis is major
   if ((UINT32)gSteps1 >= (UINT32)gSteps2)
@@ -3621,7 +3617,7 @@ static void process_simple_motor_move_fp(void)
   if (gSteps1 == 0 && gSteps2 == 0)
   {
     gMoveTemp.Command = COMMAND_DELAY;
-    gMoveTemp.m.sm.DirBits = 0;                 // No step bits (#253)
+    gMoveTemp.m.sm.DirBits = 0;                 // No step bits
     
     // Delays over 100000ms long are capped at 100000ms.
     if (gDurationMS >= 100000u)
@@ -3648,7 +3644,7 @@ static void process_simple_motor_move_fp(void)
     }
 
     // The counts are read as unsigned below: negating -2147483648 leaves
-    // 0x80000000, which is the right count only when read that way (#274).
+    // 0x80000000, which is the right count only when read that way.
 
     // As an optimization, pre-compute the common term used for both axes
     tempF = 85899345.92f / (float)gDurationMS;
@@ -3663,7 +3659,7 @@ static void process_simple_motor_move_fp(void)
       rateF = (float)(UINT32)gSteps1 * tempF;
       
       // 2^31 is 25,000 steps/s. Compare before converting: from 2^32 up the
-      // conversion is out of range and slipped past an integer check (#268).
+      // conversion is out of range, and could pass an integer check.
       // rateF is not negative, so comparing its IEEE bits with those of 2^31
       // gives the same answer as a float compare, without the time it takes.
       gIntervals = *(UINT32 *)&rateF;
@@ -3713,7 +3709,7 @@ static void process_simple_motor_move_fp(void)
       rateF = (float)(UINT32)gSteps2 * tempF;
 
       // 2^31 is 25,000 steps/s. Compare before converting: from 2^32 up the
-      // conversion is out of range and slipped past an integer check (#268).
+      // conversion is out of range, and could pass an integer check.
       // rateF is not negative, so comparing its IEEE bits with those of 2^31
       // gives the same answer as a float compare, without the time it takes.
       gIntervals = *(UINT32 *)&rateF;
@@ -3760,7 +3756,7 @@ static void process_simple_motor_move_fp(void)
     gMoveTemp.Command = COMMAND_SM_XM_HM_MOVE;
 
     // Enable both motors when we want to move them. This comes after the
-    // rate checks, so that a rejected move does not enable them (#272).
+    // rate checks, so that a rejected move does not enable them.
     if (gAutomaticMotorEnable == TRUE)
     {
       auto_enable_motors();
@@ -4013,14 +4009,14 @@ void parse_TP_packet(void)
   }
 
   // Toggle from the pen state as it will be once the queue has run: the
-  // last queued move of the pen servo, or PenState if none is queued
-  // (#260). The ISR is held off so that the queue can't change meanwhile.
+  // last queued move of the pen servo, or PenState if none is queued.
+  // The ISR is held off while each command in the queue is read.
   NextState = PenState;
   INTCONbits.GIEH = 0;  // Turn high priority interrupts off
   i = gFIFOOut;
   for (n = gFIFOLength; n != 0u; n--)
   {
-    INTCONbits.GIEH = 0;  // (Off for one command at a time: #283)
+    INTCONbits.GIEH = 0;  // (Off for one command at a time)
     if (
       (FIFOPtr[i].Command == COMMAND_SERVO_MOVE)
       &&
@@ -4175,7 +4171,7 @@ void process_SP(PenStateType NewState, UINT16 CommandDuration)
     // in the FIFO. If that command is a servo move, we have to re-write it's
     // position target to be g_servo2_min (all the way up). This will then
     // prevent any remaining servo moves in the FIFO from moving the pen down.
-    // (For one command at a time, so that motion is not held up: #283.)
+    // (For one command at a time, so that motion is not held up.)
     for (i=0; i < COMMAND_FIFO_MAX_LENGTH; i++)
     {
       INTCONbits.GIEH = 0;  // Turn high priority interrupts off
@@ -4186,7 +4182,7 @@ void process_SP(PenStateType NewState, UINT16 CommandDuration)
         if (FIFOPtr[i].m.sm.ServoRPn == g_servo2_RPn)
         {
           FIFOPtr[i].m.sm.ServoPosition = g_servo2_min;
-          FIFOPtr[i].m.sm.ServoRate = Rate;   // Not the pen-down rate (#284)
+          FIFOPtr[i].m.sm.ServoRate = Rate;   // Not the pen-down rate
         }
       }
 
@@ -4204,7 +4200,7 @@ void process_SP(PenStateType NewState, UINT16 CommandDuration)
   if (!UseFIFO)
   {
     // A servo move that is executing sets its position again on every tick of
-    // its delay, so change it too, or it would undo this move (#282)
+    // its delay, so change it too, or it would undo this move
     INTCONbits.GIEH = 0;  // Turn high priority interrupts off
     if (
       (CurrentCommand.Command == COMMAND_SERVO_MOVE)
@@ -4266,7 +4262,7 @@ void parse_EM_packet(void)
   {
     return;
   }
-  // Enable2 omitted: leave motor 2 as it is (#251)
+  // Enable2 omitted: leave motor 2 as it is
   if (kEXTRACT_OK != RetVal2)
   {
     EA2 = EM_MOTOR2_UNCHANGED;
@@ -4674,7 +4670,7 @@ void parse_SE_packet(void)
       FIFOPtr[gFIFOIn].m.sm.DelayCounter = 0;
       FIFOPtr[gFIFOIn].m.sm.SEState = State;
       FIFOPtr[gFIFOIn].Command = COMMAND_SE;
-      FIFOPtr[gFIFOIn].m.sm.DirBits = 0;        // No step bits (#253)
+      FIFOPtr[gFIFOIn].m.sm.DirBits = 0;        // No step bits
 
       gFIFOIn++;
       if (gFIFOIn >= gCurrentFIFOLength)
@@ -4717,7 +4713,7 @@ UINT8 process_QM(void)
     CommandExecuting = 1;
     FIFOStatus = 1;
   }
-  // Motor status depends on the kind of command now running (#252). Step-
+  // Motor status depends on the kind of command now running. Step-
   // limited moves: each axis that still has steps to take. Time-limited
   // moves: the axes the move steps, while time remains. Anything else
   // (delays, servo moves, SE, EM): no motor is moving.
@@ -4839,7 +4835,7 @@ void parse_QS_packet(void)
 // and QG: bit 0 for axis 1, bit 1 for axis 2, set when that axis has a
 // nonzero Rate, Accel or Jerk. Call once gMoveTemp holds the move's final
 // values. The bits go in ServoChannel, which these moves don't otherwise
-// use, so they travel through the FIFO with the move (#252).
+// use, so they travel through the FIFO with the move.
 static void set_timed_axis_flags(void)
 {
   UINT8 flags = 0;

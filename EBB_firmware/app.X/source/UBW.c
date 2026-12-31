@@ -151,7 +151,7 @@ volatile UINT16 g_StepperDisableTimeoutS;       // Seconds of no motion before m
 volatile UINT16 g_StepperDisableSecondCounter;  // Counts milliseconds up to 1 s for stepper disable timeout
 volatile UINT16 g_StepperDisableCountdownS;     // After motion is done, counts down in seconds from g_StepperDisableTimeoutS to zero
 
-const rom char st_version[] = {"EBBv13_and_above EB Firmware Version 3.1.14"};
+const rom char st_version[] = {"EBBv13_and_above EB Firmware Version 3.1.15"};
 
 #pragma udata ISR_buf = 0x100
 volatile unsigned int ISR_A_FIFO[16];                     // Stores the most recent analog conversions
@@ -1065,7 +1065,7 @@ void ProcessIO(void)
   }
 
   // Send a Limit Switch Reply as soon as the stop happens, between
-  // command replies, not only after the next command (#267). With
+  // command replies, not only after the next command. With
   // replies off (the default) this returns at its first test.
   CheckForLimitSwitchReplies();
 
@@ -1145,7 +1145,7 @@ void ProcessIO(void)
       
       if (!binary_bytes_left)
       {
-        // Receive buffer overrun (#257): the rest of an over-long line is
+        // Receive buffer overrun: the rest of an over-long line is
         // discarded. At its line ending, report !3 and end the line as for
         // any other command; nothing from the line is parsed.
         if (kERROR_RX_BUFFER_OVERRUN == error_byte)
@@ -1225,7 +1225,7 @@ void ProcessIO(void)
         )
         {
           // A character that would leave no room for the line ending's CR
-          // means the command is longer than 256 bytes: an overrun (#257).
+          // means the command is longer than 256 bytes: an overrun.
           // (Set directly, so that no earlier error can mask this state.)
           if ((kRX_BUF_SIZE - 1u) == g_RX_buf_in)
           {
@@ -1417,7 +1417,7 @@ void parse_packet(void)
       g_RX_buf_out = checksum_ptr;
       // A checksum value that is not a byte (above 255) is reported as an
       // incorrect checksum, with the expected value, rather than as a
-      // second error (#263). An error recorded before this one is kept.
+      // second error. An error recorded before this one is kept.
       checksum_ret = extract_number(kUCHAR, &checksum_cmd, kREQUIRED);
       if (
         (kEXTRACT_OK != checksum_ret)
@@ -1914,7 +1914,7 @@ void print_command(BOOL print_always, BOOL print_comma)
 // passed, just before the reply's values. It adds the comma after the name
 // in future syntax mode, or in legacy mode prints the name and comma if
 // print_always is TRUE. An error found earlier is then printed in the same
-// form as for every other command (#254).
+// form as for every other command.
 void finish_command_prefix(BOOL print_always)
 {
   if (bittstzero(gStandardizedCommandFormat))
@@ -1942,7 +1942,7 @@ void finish_command_prefix(BOOL print_always)
 //     Regardless of the value of <type>, always print "\n"
 void print_line_ending(tLineEnding le_type)
 {
-  // A command that reports an error does not also reply OK (#264). The
+  // A command that reports an error does not also reply OK. The
   // error message, printed after the command returns, ends the line.
   if ((le_type == kLE_OK_NORM) && (error_byte != kERROR_NO_ERROR))
   {
@@ -2542,7 +2542,7 @@ void parse_QU_packet(void)
     return;
   }
 
-  // Each value above already ended its line; future mode adds no more (#266)
+  // Each value above already ended its line; future mode adds no more
   if (!bittstzero(gStandardizedCommandFormat))
   {
     print_line_ending(kLE_OK_NORM);
@@ -3406,7 +3406,7 @@ void parse_CK_packet(void)
 
   print_command(FALSE, FALSE);
 
-  // Each parameter in its documented type and order (#258)
+  // Each parameter in its documented type and order
   extract_number(kUCHAR, &UByte, kREQUIRED);
   extract_number(kCHAR, &SByte, kREQUIRED);
   extract_number(kUINT, &UInt, kREQUIRED);
@@ -3448,7 +3448,7 @@ void parse_CK_packet(void)
   ebb_print_char(UCaseChar);
   print_line_ending(kLE_NORM);
 
-  // Each value above already ended its line; future mode adds no more (#273)
+  // Each value above already ended its line; future mode adds no more
   if (!bittstzero(gStandardizedCommandFormat))
   {
     print_line_ending(kLE_OK_NORM);
@@ -3522,7 +3522,7 @@ void parse_ST_packet(void)
   
   bytes = extract_string(gDeviceStringName, FLASH_NAME_LENGTH);
 
-  // A longer name is truncated: skip the rest of it (#256)
+  // A longer name is truncated: skip the rest of it
   if (bytes >= FLASH_NAME_LENGTH)
   {
     while ((g_RX_buf[g_RX_buf_out] != kCR) && (g_RX_buf[g_RX_buf_out] != ','))
@@ -3653,7 +3653,7 @@ UINT8 extract_string (
 // error has been recorded and the command ends here. Otherwise records an
 // error (!7 if anything follows the last parameter) and returns FALSE: the
 // command must then return without acting or replying, so that the error
-// is its only reply (#264).
+// is its only reply.
 BOOL parameters_ok(void)
 {
   if (error_byte != kERROR_NO_ERROR)
