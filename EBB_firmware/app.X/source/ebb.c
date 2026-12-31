@@ -1380,27 +1380,23 @@ CheckForNextCommand:
       )
       {
         // These are used in TEST_MODE_USART_ISR_NUM to allow an arbitrary 
-        // value to be loaded into one or both accumulators for testing
+        // value to be loaded into both accumulators for testing (the two bits
+        // are always set together)
         if (CurrentCommand.m.sm.SEState & SESTATE_ARBITRARY_ACC1_BIT)
         {
           acc_union[0].value = CurrentCommand.m.sm.DelayCounter;
-        }
-        if (CurrentCommand.m.sm.SEState & SESTATE_ARBITRARY_ACC2_BIT)
-        {
           acc_union[1].value = CurrentCommand.m.sm.DelayCounter;
         }
-        // T3 with accumulator values (#275). A timed move does not otherwise
-        // use DelayCounter or Steps[1]; zero them, so that nothing else sees
-        // the values (a non-zero DelayCounter means a delay is running).
+        // T3 with accumulator values: DelayCounter and Steps[1] carry the
+        // values. A timed move does not use these fields for anything else,
+        // so they are left as they are.
         if (CurrentCommand.m.sm.SEState & SESTATE_SET_ACC1_BIT)
         {
           acc_union[0].value = CurrentCommand.m.sm.DelayCounter;
-          CurrentCommand.m.sm.DelayCounter = 0;
         }
         if (CurrentCommand.m.sm.SEState & SESTATE_SET_ACC2_BIT)
         {
           acc_union[1].value = CurrentCommand.m.sm.Steps[1];
-          CurrentCommand.m.sm.Steps[1] = 0;
         }
         // Use the SEState to determine which accumulators to clear.
         if (CurrentCommand.m.sm.SEState & SESTATE_CLEAR_ACC1_BIT)
