@@ -151,7 +151,7 @@ volatile UINT16 g_StepperDisableTimeoutS;       // Seconds of no motion before m
 volatile UINT16 g_StepperDisableSecondCounter;  // Counts milliseconds up to 1 s for stepper disable timeout
 volatile UINT16 g_StepperDisableCountdownS;     // After motion is done, counts down in seconds from g_StepperDisableTimeoutS to zero
 
-const rom char st_version[] = {"EBBv13_and_above EB Firmware Version 3.1.12"};
+const rom char st_version[] = {"EBBv13_and_above EB Firmware Version 3.1.13"};
 
 #pragma udata ISR_buf = 0x100
 volatile unsigned int ISR_A_FIFO[16];                     // Stores the most recent analog conversions
@@ -162,6 +162,11 @@ volatile unsigned char ISR_D_FIFO[3][kISR_FIFO_D_DEPTH];  // FIFO of actual data
 unsigned char g_TX_buf[kTX_BUF_SIZE];
 
 unsigned char g_RX_command_buf[kRX_COMMAND_BUF_SIZE];
+// getsUSBUSART() copies up to 64 bytes between these two buffers in blocks of
+// 8, without checking their sizes
+#if (kRX_COMMAND_BUF_SIZE != 64) || (CDC_DATA_OUT_EP_SIZE != 64)
+#error "The USB receive buffers must be 64 bytes: see getsUSBUSART()"
+#endif
 
 #pragma udata com_rx_buf = 0x300
 // USB Receiving buffer for commands as they come from PC

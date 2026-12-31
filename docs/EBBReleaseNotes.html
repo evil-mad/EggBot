@@ -609,6 +609,15 @@
            </ul>
         </p>
 
+        <h4>3.1.13 &mdash; (date at release)</h4>
+        <p>
+          <ul>
+            <li>
+              <a href="https://github.com/evil-mad/EggBot/pull/281">Pull Request #281</a> All commands are received faster: bytes are copied out of the USB buffer in less time. The shortest moves that can be streamed without gaps are about 5% shorter than in 3.1.12: for example 2.96 ms instead of 3.12 ms for <code>T3</code>, and 3.16 ms instead of 3.36 ms for <code>LM</code>, with both motors at about 25 kHz. No change to any command or reply. See <a href="ebb.html#performance">Performance</a>.
+            </li>
+           </ul>
+        </p>
+
         <p/>
         <hr/>
         <p/>
