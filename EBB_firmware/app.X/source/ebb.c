@@ -4020,6 +4020,7 @@ void parse_TP_packet(void)
   i = gFIFOOut;
   for (n = gFIFOLength; n != 0u; n--)
   {
+    INTCONbits.GIEH = 0;  // (Off for one command at a time: #283)
     if (
       (FIFOPtr[i].Command == COMMAND_SERVO_MOVE)
       &&
@@ -4040,6 +4041,7 @@ void parse_TP_packet(void)
     {
       i = 0;
     }
+    INTCONbits.GIEH = 1;
   }
   INTCONbits.GIEH = 1;  // Turn high priority interrupts on
 
@@ -4173,28 +4175,47 @@ void process_SP(PenStateType NewState, UINT16 CommandDuration)
     // in the FIFO. If that command is a servo move, we have to re-write it's
     // position target to be g_servo2_min (all the way up). This will then
     // prevent any remaining servo moves in the FIFO from moving the pen down.
-    INTCONbits.GIEH = 0;  // Turn high priority interrupts off
-
+    // (For one command at a time, so that motion is not held up: #283.)
     for (i=0; i < COMMAND_FIFO_MAX_LENGTH; i++)
     {
+      INTCONbits.GIEH = 0;  // Turn high priority interrupts off
+
       if (FIFOPtr[i].Command == COMMAND_SERVO_MOVE)
       {
         // Check to make sure we only modify moves of the pen servo output
         if (FIFOPtr[i].m.sm.ServoRPn == g_servo2_RPn)
         {
           FIFOPtr[i].m.sm.ServoPosition = g_servo2_min;
+          FIFOPtr[i].m.sm.ServoRate = Rate;   // Not the pen-down rate (#284)
         }
       }
+
+      // Re-enable interrupts
+      INTCONbits.GIEH = 1;  // Turn high priority interrupts on
     }
-    
-    // Re-enable interrupts
-    INTCONbits.GIEH = 1;  // Turn high priority interrupts on
   }
   else
   {
     Position = g_servo2_max;
     Rate = g_servo2_rate_down;
     UseFIFO = TRUE;
+  }
+
+  if (!UseFIFO)
+  {
+    // A servo move that is executing sets its position again on every tick of
+    // its delay, so change it too, or it would undo this move (#282)
+    INTCONbits.GIEH = 0;  // Turn high priority interrupts off
+    if (
+      (CurrentCommand.Command == COMMAND_SERVO_MOVE)
+      &&
+      (CurrentCommand.m.sm.ServoRPn == g_servo2_RPn)
+    )
+    {
+      CurrentCommand.m.sm.ServoPosition = Position;
+      CurrentCommand.m.sm.ServoRate = Rate;
+    }
+    INTCONbits.GIEH = 1;  // Turn high priority interrupts on
   }
 
   RCServoPowerIO = RCSERVO_POWER_ON;
